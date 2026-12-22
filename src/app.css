@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+/* Pastikan semua gambar pixel art tetap tajam */
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Contoh utility border kotak ala RPG */
+.rpg-box {
+  border: 4px solid #2b231d;
+  box-shadow: 4px 4px 0px #2b231d;
+}
