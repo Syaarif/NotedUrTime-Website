@@ -8,7 +8,7 @@
 		onBack
 	}: {
 		initialMode?: 'signin' | 'signup';
-		onLogin: (name: string, username: string, tree: TreeType, mode: 'signin' | 'signup') => void;
+		onLogin: (name: string, username: string, password: string, tree: TreeType, mode: 'signin' | 'signup') => Promise<void>;
 		onDemo: () => void;
 		onBack: () => void;
 	} = $props();
@@ -18,17 +18,27 @@
 	let username = $state('');
 	let password = $state('');
 	let tree = $state<TreeType>('pine');
+	let authError = $state('');
+	let submitting = $state(false);
 	const treeTypes: TreeType[] = ['pine', 'sakura', 'beringin', 'maple'];
 
 	$effect(() => {
 		mode = initialMode;
 	});
 
-	function submit(event: SubmitEvent) {
+	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		const cleanUsername = username.trim();
 		if (!cleanUsername || !password || (mode === 'signup' && !name.trim())) return;
-		onLogin(name.trim(), cleanUsername, tree, mode);
+		authError = '';
+		submitting = true;
+		try {
+			await onLogin(name.trim(), cleanUsername, password, tree, mode);
+		} catch (error) {
+			authError = error instanceof Error ? error.message : 'Autentikasi gagal. Silakan coba lagi.';
+		} finally {
+			submitting = false;
+		}
 	}
 </script>
 
@@ -48,10 +58,13 @@
 				</div>
 			</div>
 			<div class="mb-5 grid grid-cols-2 gap-2">
-				<button onclick={() => (mode = 'signin')} class="px-btn bg-slateNight py-2.5 font-silk text-xs font-bold {mode === 'signin' ? 'text-parchment' : 'text-parchmentDark opacity-70'}">Sign In</button>
-				<button onclick={() => (mode = 'signup')} class="px-btn bg-parchmentDark py-2.5 font-silk text-xs font-bold {mode === 'signup' ? 'text-ink' : 'text-slateMid opacity-70'}">Sign Up</button>
+				<button onclick={() => { mode = 'signin'; authError = ''; }} class="px-btn bg-slateNight py-2.5 font-silk text-xs font-bold {mode === 'signin' ? 'text-parchment' : 'text-parchmentDark opacity-70'}">Sign In</button>
+				<button onclick={() => { mode = 'signup'; authError = ''; }} class="px-btn bg-parchmentDark py-2.5 font-silk text-xs font-bold {mode === 'signup' ? 'text-ink' : 'text-slateMid opacity-70'}">Sign Up</button>
 			</div>
 			<form onsubmit={submit} class="flex flex-col gap-4">
+				{#if authError}
+					<p role="alert" class="border-2 border-mapleDark bg-maple/20 p-2 font-mono text-xs text-ink">{authError}</p>
+				{/if}
 				{#if mode === 'signup'}
 					<div>
 						<label for="signup-name" class="mb-1.5 block font-silk text-xs">Nama Lengkap</label>
@@ -81,13 +94,13 @@
 							{/each}
 						</div>
 					</div>
-					<button type="submit" class="px-btn mt-1 w-full bg-maple py-3.5 font-pixel text-xs font-bold text-ink hover:bg-mapleDark hover:text-parchment">BUAT AKUN & MULAI</button>
+					<button type="submit" disabled={submitting} class="px-btn mt-1 w-full bg-maple py-3.5 font-pixel text-xs font-bold text-ink hover:bg-mapleDark hover:text-parchment disabled:cursor-wait disabled:opacity-60">{submitting ? 'MEMBUAT AKUN...' : 'BUAT AKUN & MULAI'}</button>
 					<p class="text-center font-mono text-[11px] text-slateMid">
 						Sudah punya akun? <button type="button" onclick={() => (mode = 'signin')} class="cursor-pointer font-bold underline">Sign In</button> atau
 						<button type="button" onclick={onDemo} class="cursor-pointer font-bold text-mapleDark underline">Demo Langsung</button>.
 					</p>
 				{:else}
-					<button type="submit" class="px-btn mt-1 w-full bg-moss py-3.5 font-pixel text-xs text-parchment hover:bg-mossLight">MASUK HUTAN</button>
+					<button type="submit" disabled={submitting} class="px-btn mt-1 w-full bg-moss py-3.5 font-pixel text-xs text-parchment hover:bg-mossLight disabled:cursor-wait disabled:opacity-60">{submitting ? 'MEMASUKI HUTAN...' : 'MASUK HUTAN'}</button>
 					<p class="text-center font-mono text-[11px] text-slateMid">
 						Belum punya akun? Klik tab <button type="button" onclick={() => (mode = 'signup')} class="cursor-pointer font-bold underline">Sign Up</button> atau
 						<button type="button" onclick={onDemo} class="cursor-pointer font-bold text-mapleDark underline">Demo Langsung</button>.

@@ -16,8 +16,8 @@
 		mobileChatOpen: boolean;
 		onSelect: (id: string) => void;
 		onViewProfile: (friend: Friend) => void;
-		onSendChat: (id: string, text: string) => void;
-		onAddFriend: (username: string) => void;
+		onSendChat: (id: string, text: string) => void | Promise<void>;
+		onAddFriend: (username: string) => void | Promise<void>;
 		onMobileBack: () => void;
 	} = $props();
 
@@ -28,14 +28,14 @@
 	function submitChat(event: SubmitEvent) {
 		event.preventDefault();
 		if (!activeFriend || !chatInput.trim()) return;
-		onSendChat(activeFriend.id, chatInput.trim());
+		void onSendChat(activeFriend.id, chatInput.trim());
 		chatInput = '';
 	}
 
 	function submitFriend(event: SubmitEvent) {
 		event.preventDefault();
 		if (!friendInput.trim()) return;
-		onAddFriend(friendInput.trim());
+		void onAddFriend(friendInput.trim());
 		friendInput = '';
 	}
 </script>

@@ -37,6 +37,7 @@ export interface Task {
 	tag: TaskTag;
 	xp: number;
 	done: boolean;
+	completedAt?: string;
 }
 
 export interface ChatMessage {

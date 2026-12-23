@@ -16,7 +16,7 @@ npm run check
 npm run build
 ```
 
-Application state is saved locally in the browser under `notedurtime_state_v1`. The app includes a local demo mode; authentication and friend chat are client-side simulations.
+Application state is cached locally in the browser under `notedurtime_state_v1`. Demo mode stays local; authenticated accounts use Supabase for profile, forest, quest, friendship, and chat data.
 
 Tree growth is tracked per tree in the saved `forest` collection. A new species can be planted after the active tree reaches Stage 5; older completed trees remain in the forest gallery. Existing saved state without a `forest` collection is migrated on load. On mobile, the friend list and chat use separate views; desktop keeps the split layout.
 
@@ -25,3 +25,9 @@ Tree growth is tracked per tree in the saved `forest` collection. A new species 
 The supplied `Assets/` files are copied to `static/Assets/` and served from `/Assets/...`. Pixel-art images use the `pixel-art` class, and the local Press Start 2P and VT323 fonts are registered as offline font fallbacks.
 
 The asset set includes only one Maple tree image (`tree_maple.webp`), so it is reused for all Maple growth stages. The `badges/` folder is empty; rank badges continue to use their existing SVGs. Task status is still stored as the existing `done` boolean, so the skipped icon is shown in the status legend without adding a skipped field to saved state.
+
+## Supabase
+
+Configure `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` in `.env`. Sign Up and Sign In use the synthetic address `<username>@notedurtime.local`; disable email confirmation in Supabase Auth because that address cannot receive verification mail. The app uses only the public/anon key—never put a service-role key in client configuration.
+
+Enable Row Level Security and add policies for authenticated users to manage their own profile, trees, quests, friendships, and messages. The friend search also needs authenticated profile lookup by username, and the `messages` table must have Realtime enabled. Supabase errors are surfaced in the UI; the local Demo remains available without an account.
