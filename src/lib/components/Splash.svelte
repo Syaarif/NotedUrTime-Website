@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { renderPixelTreeSVG } from '#lib/store.ts';
+	import { getPixelTreeAsset } from '#lib/store.ts';
 
 	let { onDone }: { onDone: () => void } = $props();
 	let progress = $state(0);
@@ -37,12 +37,15 @@
 		<div class="mt-2 h-4 w-full bg-parchment opacity-40"></div>
 	</div>
 	<div class="relative z-10 flex flex-col items-center text-center">
-		<div class="anim-sway mb-6 flex h-28 w-28 items-end justify-center">
-			{@html renderPixelTreeSVG('pine', 4)}
+		<div class="anim-sway mb-6 flex h-28 w-28 items-end justify-center overflow-hidden">
+			<img src={getPixelTreeAsset('pine', 4)} alt="Pohon cemara" class="pixel-art h-full w-full translate-y-[12%] object-contain object-bottom" />
 		</div>
-		<h1 class="mb-3 font-pixel text-xl tracking-wide text-parchment drop-shadow-[4px_4px_0_#11151f] sm:text-2xl md:text-3xl">
-			NOTED<span class="text-mossLight">UR</span>TIME
-		</h1>
+		<div class="mb-3 flex items-center gap-3">
+			<img src="/Assets/app/app_icon.webp" alt="" class="pixel-art h-8 w-8 object-contain" />
+			<h1 class="font-pixel text-xl tracking-wide text-parchment drop-shadow-[4px_4px_0_#11151f] sm:text-2xl md:text-3xl">
+				NOTED<span class="text-mossLight">UR</span>TIME
+			</h1>
+		</div>
 		<p class="mb-8 font-silk text-xs uppercase tracking-widest text-parchmentDark sm:text-sm">
 			Tumbuhkan Hutanmu, Kuasai Waktumu
 		</p>

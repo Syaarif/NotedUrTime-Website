@@ -28,10 +28,7 @@
 	<div class="mx-auto flex max-w-7xl items-center justify-between gap-3">
 		<div class="flex shrink-0 items-center gap-2.5">
 			<div class="px-shadow-sm flex h-9 w-9 items-center justify-center border-[3px] border-ink bg-moss">
-				<svg class="pixel-art h-6 w-6" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-					<rect x="7" y="10" width="2" height="5" fill="#5c3a21" /><rect x="4" y="6" width="8" height="4" fill="#68a378" />
-					<rect x="5" y="3" width="6" height="3" fill="#8bc79a" /><rect x="7" y="1" width="2" height="2" fill="#f4ecd8" />
-				</svg>
+				<img src="/Assets/app/app_icon.webp" alt="" class="pixel-art h-7 w-7 object-contain" />
 			</div>
 			<span class="hidden font-pixel text-[11px] text-parchment sm:inline sm:text-xs">Noted<span class="text-mossLight">Ur</span>Time</span>
 		</div>
@@ -53,6 +50,7 @@
 				</div>
 				<div class="font-mono text-[10px] text-slateMid">Lv.{level} &bull; <span class="font-bold">{rank.name}</span></div>
 			</div>
+			<img src="/Assets/icons/ui/ui_pengaturan.webp" alt="" title="Pengaturan profil" class="pixel-art h-5 w-5 object-contain" />
 		</button>
 	</div>
 </header>

@@ -40,16 +40,17 @@
 		</div>
 		<div class="mb-4">
 			<div class="mb-1 flex justify-between font-mono text-xs">
-				<span class="font-bold">Progres Level</span><span>{progress.currentXp} / {progress.nextXp} XP</span>
+				<span class="flex items-center gap-1.5 font-bold"><img src="/Assets/icons/ui/ui_level.webp" alt="" class="pixel-art h-5 w-5 object-contain" />Progres Level</span>
+				<span class="flex items-center gap-1"><img src="/Assets/icons/ui/ui_xp.webp" alt="" class="pixel-art h-4 w-4 object-contain" />{progress.currentXp} / {progress.nextXp} XP</span>
 			</div>
 			<div class="h-5 w-full border-[3px] border-ink bg-slateNight p-0.5">
 				<div class="h-full bg-mossLight transition-all duration-300" style:width="{progress.pct}%"></div>
 			</div>
 		</div>
 		<div class="mb-5 grid grid-cols-3 gap-2">
-			<div class="border-[3px] border-ink bg-white p-2.5 text-center"><div class="font-pixel text-xs text-mapleDark">{user.totalXp}</div><div class="mt-1 font-mono text-[10px] text-slateMid">Total XP</div></div>
-			<div class="border-[3px] border-ink bg-white p-2.5 text-center"><div class="font-pixel text-xs text-mossDark">{tasks.filter((task) => task.done).length}</div><div class="mt-1 font-mono text-[10px] text-slateMid">Selesai</div></div>
-			<div class="border-[3px] border-ink bg-white p-2.5 text-center"><div class="font-pixel text-xs text-ink">{user.streak || 1}h</div><div class="mt-1 font-mono text-[10px] text-slateMid">Streak</div></div>
+			<div class="border-[3px] border-ink bg-white p-2.5 text-center"><div class="flex items-center justify-center gap-1"><img src="/Assets/icons/ui/ui_xp.webp" alt="" class="pixel-art h-5 w-5 object-contain" /><span class="font-pixel text-xs text-mapleDark">{user.totalXp}</span></div><div class="mt-1 font-mono text-[10px] text-slateMid">Total XP</div></div>
+			<div class="border-[3px] border-ink bg-white p-2.5 text-center"><div class="flex items-center justify-center gap-1"><img src="/Assets/icons/ui/ui_level.webp" alt="" class="pixel-art h-5 w-5 object-contain" /><span class="font-pixel text-xs text-mossDark">{tasks.filter((task) => task.done).length}</span></div><div class="mt-1 font-mono text-[10px] text-slateMid">Selesai</div></div>
+			<div class="border-[3px] border-ink bg-white p-2.5 text-center"><div class="flex items-center justify-center gap-1"><img src="/Assets/icons/ui/ui_streak.webp" alt="" class="pixel-art h-5 w-5 object-contain" /><span class="font-pixel text-xs text-ink">{user.streak || 1}h</span></div><div class="mt-1 font-mono text-[10px] text-slateMid">Streak</div></div>
 		</div>
 		<div class="mb-5">
 			<h3 class="mb-2 font-silk text-xs font-bold">Rank Roadmap:</h3>

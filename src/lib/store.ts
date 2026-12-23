@@ -1,6 +1,16 @@
-export type TreeType = 'pine' | 'sakura' | 'maple';
+export type TreeType = 'pine' | 'sakura' | 'beringin' | 'maple';
 export type RankName = 'Bronze' | 'Perak' | 'Silver' | 'Gold' | 'Diamond';
-export type TaskTag = 'Belajar' | 'Kerja' | 'Olahraga' | 'Pribadi' | 'Kreatif';
+export type TaskTag =
+	| 'Baca'
+	| 'Belajar'
+	| 'Ibadah'
+	| 'Istirahat'
+	| 'Kerja'
+	| 'Lainnya'
+	| 'Makan'
+	| 'Olahraga'
+	| 'Pribadi'
+	| 'Kreatif';
 export type TaskFilter = 'all' | 'active' | 'done';
 
 export interface Rank {
@@ -53,6 +63,26 @@ export interface UserState {
 	totalXp: number;
 	treeType: TreeType;
 	streak: number;
+}
+
+export interface ForestTree {
+	id: string;
+	type: TreeType;
+	xp: number;
+	level: number;
+	stage: number;
+	isActive: boolean;
+	isMaxed: boolean;
+	completedQuests: CompletedQuest[];
+	maxedAt?: string;
+}
+
+export interface CompletedQuest {
+	id: string;
+	title: string;
+	tag: TaskTag;
+	xp: number;
+	completedAt: string;
 }
 
 export interface LevelProgress {
@@ -171,6 +201,14 @@ export function getLevelProgress(totalXp: number): LevelProgress {
 	return { level, currentXp: remaining, nextXp, pct: Math.min(100, Math.round((remaining / nextXp) * 100)) };
 }
 
+export function getXpRequiredForLevel(level: number): number {
+	let totalXp = 0;
+	for (let currentLevel = 1; currentLevel < level; currentLevel++) {
+		totalXp += xpNeededForLevel(currentLevel);
+	}
+	return totalXp;
+}
+
 export function getRankForLevel(level: number): Rank {
 	let current = RANKS[0];
 	for (const rank of RANKS) {
@@ -187,26 +225,32 @@ export function getTreeStageForLevel(level: number): TreeStage {
 	return current;
 }
 
-function getTreePalette(type: TreeType) {
-	if (type === 'sakura') {
-		return { trunk: '#5a3a2f', dark: '#c96f81', mid: '#e899a8', light: '#f8d0d8', blossom: '#ffffff' };
+export function getPixelTreeAsset(type: TreeType, stage: number, withered = false): string {
+	const safeStage = Math.min(5, Math.max(1, Math.floor(stage)));
+	if (type === 'maple') return '/Assets/trees/tree_maple.webp';
+	const species = type === 'pine' ? 'cemara' : type === 'beringin' ? 'beringin' : 'sakura';
+	if (withered && safeStage === 5) {
+		if (type === 'pine') return '/Assets/trees/tree_cemara_s5_layu.webp';
+		if (type === 'sakura') return '/Assets/trees/tree_sakura_s5_layu.webp';
+		if (type === 'beringin') return '/Assets/trees/tree_beringin_layu.webp';
 	}
-	if (type === 'maple') {
-		return { trunk: '#4e2f1e', dark: '#ad5821', mid: '#d97736', light: '#f2a65a', blossom: '#ffd166' };
-	}
-	return { trunk: '#5c3a21', dark: '#2d4f38', mid: '#4a7c59', light: '#68a378', blossom: '#b8e0c2' };
+	return `/Assets/trees/tree_${species}_s${safeStage}.webp`;
 }
 
-export function renderPixelTreeSVG(type: TreeType, stage: number): string {
-	const palette = getTreePalette(type);
-	const shapes: Record<number, string> = {
-		1: `<rect x="12" y="27" width="8" height="3" fill="#3a2718"/><rect x="15" y="22" width="2" height="5" fill="${palette.trunk}"/><rect x="12" y="20" width="3" height="2" fill="${palette.mid}"/><rect x="17" y="19" width="3" height="2" fill="${palette.light}"/><rect x="15" y="18" width="2" height="2" fill="${palette.light}"/>`,
-		2: `<rect x="14" y="21" width="4" height="9" fill="${palette.trunk}"/><rect x="10" y="17" width="12" height="5" fill="${palette.dark}"/><rect x="11" y="14" width="10" height="4" fill="${palette.mid}"/><rect x="13" y="11" width="6" height="3" fill="${palette.light}"/>`,
-		3: `<rect x="14" y="20" width="4" height="10" fill="${palette.trunk}"/><rect x="12" y="28" width="8" height="2" fill="${palette.trunk}"/><rect x="7" y="15" width="18" height="6" fill="${palette.dark}"/><rect x="8" y="11" width="16" height="5" fill="${palette.mid}"/><rect x="10" y="7" width="12" height="4" fill="${palette.light}"/><rect x="13" y="5" width="6" height="2" fill="${palette.blossom}"/>`,
-		4: `<rect x="13" y="19" width="6" height="11" fill="${palette.trunk}"/><rect x="11" y="28" width="10" height="2" fill="${palette.trunk}"/><rect x="4" y="14" width="24" height="7" fill="${palette.dark}"/><rect x="5" y="10" width="22" height="5" fill="${palette.mid}"/><rect x="7" y="6" width="18" height="4" fill="${palette.light}"/><rect x="11" y="3" width="10" height="3" fill="${palette.light}"/><rect x="8" y="12" width="2" height="2" fill="${palette.blossom}"/><rect x="21" y="9" width="2" height="2" fill="${palette.blossom}"/>`,
-		5: `<rect x="12" y="18" width="8" height="12" fill="${palette.trunk}"/><rect x="9" y="28" width="14" height="2" fill="${palette.trunk}"/><rect x="2" y="12" width="28" height="8" fill="${palette.dark}"/><rect x="4" y="8" width="24" height="6" fill="${palette.mid}"/><rect x="6" y="4" width="20" height="5" fill="${palette.light}"/><rect x="10" y="2" width="12" height="2" fill="${palette.blossom}"/><rect x="5" y="14" width="2" height="2" fill="${palette.blossom}"/><rect x="24" y="11" width="2" height="2" fill="${palette.blossom}"/><rect x="15" y="6" width="2" height="2" fill="${palette.blossom}"/><rect x="2" y="6" width="2" height="2" fill="#e6b422"/><rect x="28" y="4" width="2" height="2" fill="#e6b422"/>`
+export function getCategoryIcon(tag: TaskTag): string {
+	const icons: Record<TaskTag, string> = {
+		Baca: 'cat_baca',
+		Belajar: 'cat_belajar',
+		Ibadah: 'cat_ibadah',
+		Istirahat: 'cat_istirahat',
+		Kerja: 'cat_kerja',
+		Lainnya: 'cat_lainnya',
+		Makan: 'cat_makan',
+		Olahraga: 'cat_olahraga',
+		Pribadi: 'cat_lainnya',
+		Kreatif: 'cat_lainnya'
 	};
-	return `<svg viewBox="0 0 32 32" class="w-full h-full pixel-art">${shapes[Math.min(5, Math.max(1, Math.floor(stage)))]}</svg>`;
+	return `/Assets/icons/category/${icons[tag]}.webp`;
 }
 
 export function renderRankBadgeSVG(rank: Rank, sizeClass = 'w-6 h-6'): string {

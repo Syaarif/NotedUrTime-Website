@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+@font-face {
+	font-family: "Press Start 2P Local";
+	src: url("/Assets/fonts/PressStart2P-Regular.ttf") format("truetype");
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "VT323 Local";
+	src: url("/Assets/fonts/VT323-Regular.ttf") format("truetype");
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+}
+
 @theme {
 	--color-slateNight: #1a1f2c;
 	--color-slateDeep: #11151f;
@@ -21,10 +37,10 @@
 	--color-silver: #c0c8d4;
 	--color-perak: #9ba6b8;
 	--color-bronze: #b87333;
-	--font-pixel: "Press Start 2P", monospace;
-	--font-silk: "Silkscreen", monospace;
-	--font-mono: "JetBrains Mono", monospace;
-	--font-sans: "Inter", sans-serif;
+	--font-pixel: "Press Start 2P Local", "Press Start 2P", monospace;
+	--font-silk: "Silkscreen", "VT323 Local", monospace;
+	--font-mono: "JetBrains Mono", "VT323 Local", monospace;
+	--font-sans: "Inter", "VT323 Local", sans-serif;
 }
 
 @layer base {
@@ -39,7 +55,7 @@
 		overflow-x: hidden;
 		background-color: #1a1f2c;
 		color: #f4ecd8;
-		font-family: "Inter", sans-serif;
+		font-family: "Inter", "VT323 Local", sans-serif;
 	}
 }
 
@@ -122,6 +138,11 @@
 	from { opacity: 0; transform: translateY(8px); }
 	to { opacity: 1; transform: translateY(0); }
 }
+@keyframes statusBurst {
+	0% { transform: scale(0.35) rotate(-12deg); opacity: 0; }
+	20% { transform: scale(1.1) rotate(4deg); opacity: 1; }
+	100% { transform: scale(1.45) rotate(0); opacity: 0; }
+}
 
 .anim-float { animation: floatY 3.5s ease-in-out infinite; }
 .anim-sway { transform-origin: bottom center; animation: sway 4.2s ease-in-out infinite; }
@@ -129,6 +150,8 @@
 .anim-screen { animation: screenFadeIn 0.35s ease-out forwards; }
 .anim-xp-float { animation: xpFloat 1.1s ease-out forwards; pointer-events: none; }
 .anim-pulse-dot { animation: pulseDot 1.6s steps(2, start) infinite; }
+.anim-status-burst { animation: statusBurst 0.75s ease-out forwards; pointer-events: none; }
+.anim-firefly { animation: floatY 2.4s steps(2, start) infinite; }
 .animate-float-up { animation: xpFloat 1.1s ease-out forwards; pointer-events: none; }
 .hidden-screen { display: none !important; }
 

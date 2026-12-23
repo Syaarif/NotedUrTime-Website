@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { RANKS, TREE_STAGES, renderPixelTreeSVG, renderRankBadgeSVG, type TreeType } from '#lib/store.ts';
+	import { RANKS, TREE_STAGES, getPixelTreeAsset, renderRankBadgeSVG, type TreeType } from '#lib/store.ts';
 
 	let {
 		onStart,
@@ -15,7 +15,7 @@
 	let scrollY = $state(0);
 	let leaves = $state<{ left: number; top: number; color: string; duration: number; delay: number }[]>([]);
 	const leafColors = ['#e899a8', '#d97736', '#68a378', '#f4ecd8'];
-	const previewTrees: TreeType[] = ['pine', 'sakura', 'maple', 'pine', 'sakura'];
+	const previewTrees: TreeType[] = ['pine', 'sakura', 'maple', 'beringin', 'pine'];
 
 	onMount(() => {
 		leaves = Array.from({ length: 14 }, (_, index) => ({
@@ -49,12 +49,7 @@
 		<div class="mx-auto flex max-w-6xl items-center justify-between gap-4">
 			<a href="#landing-top" class="flex cursor-pointer items-center gap-3" onclick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
 				<div class="px-shadow-sm flex h-9 w-9 items-center justify-center border-[3px] border-ink bg-moss">
-					<svg class="pixel-art h-6 w-6" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-						<rect x="7" y="10" width="2" height="5" fill="#5c3a21" />
-						<rect x="4" y="6" width="8" height="4" fill="#68a378" />
-						<rect x="5" y="3" width="6" height="3" fill="#8bc79a" />
-						<rect x="7" y="1" width="2" height="2" fill="#f4ecd8" />
-					</svg>
+					<img src="/Assets/app/app_icon.webp" alt="" class="pixel-art h-7 w-7 object-contain" />
 				</div>
 				<span class="font-pixel text-xs text-parchment sm:text-sm">Noted<span class="text-mossLight">Ur</span>Time</span>
 			</a>
@@ -182,7 +177,10 @@
 		<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
 			{#each TREE_STAGES as stage, index}
 				<article class="px-card px-card-hover flex flex-col items-center gap-2 bg-slateDeep p-4 text-center">
-					<div class="flex h-20 w-20 items-end justify-center">{@html renderPixelTreeSVG(previewTrees[index], stage.stage)}</div>
+					<div class="relative flex h-20 w-20 items-end justify-center overflow-hidden">
+						<img src={getPixelTreeAsset(previewTrees[index], stage.stage)} alt={`${previewTrees[index]} tahap ${stage.stage}`} class="pixel-art relative z-10 h-full w-full translate-y-[12%] object-contain object-bottom" />
+						<div class="absolute inset-x-0 bottom-0 z-20 h-2 bg-mossDark"></div>
+					</div>
 					<div class="font-silk text-xs font-bold text-parchment">{stage.name}</div>
 					<div class="font-mono text-[10px] text-mossLight">Mulai Lv.{stage.minLevel}</div>
 				</article>

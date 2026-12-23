@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { renderPixelTreeSVG, type TreeType } from '#lib/store.ts';
+	import { getPixelTreeAsset, type TreeType } from '#lib/store.ts';
 
 	let {
 		initialMode = 'signup',
@@ -18,7 +18,7 @@
 	let username = $state('');
 	let password = $state('');
 	let tree = $state<TreeType>('pine');
-	const treeTypes: TreeType[] = ['pine', 'sakura', 'maple'];
+	const treeTypes: TreeType[] = ['pine', 'sakura', 'beringin', 'maple'];
 
 	$effect(() => {
 		mode = initialMode;
@@ -44,11 +44,7 @@
 					<p class="mt-1 font-mono text-xs text-slateMid">Masuk atau daftar akun NotedUrTime</p>
 				</div>
 				<div class="flex h-10 w-10 items-center justify-center border-[3px] border-ink bg-moss">
-					<svg class="pixel-art h-6 w-6" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-						<rect x="7" y="10" width="2" height="5" fill="#5c3a21" />
-						<rect x="4" y="6" width="8" height="4" fill="#68a378" />
-						<rect x="5" y="3" width="6" height="3" fill="#f4ecd8" />
-					</svg>
+					<img src="/Assets/app/app_icon.webp" alt="" class="pixel-art h-8 w-8 object-contain" />
 				</div>
 			</div>
 			<div class="mb-5 grid grid-cols-2 gap-2">
@@ -73,10 +69,13 @@
 				{#if mode === 'signup'}
 					<div>
 						<div class="mb-2 font-silk text-xs">Pilih Pohon Awalmu</div>
-						<div class="grid grid-cols-3 gap-2">
+						<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
 							{#each treeTypes as type}
 								<button type="button" onclick={() => (tree = type)} class="flex cursor-pointer flex-col items-center gap-1 border-[3px] border-ink p-2 {tree === type ? 'bg-moss/30 px-shadow-sm' : 'bg-white'}">
-									<div class="flex h-10 w-10 items-end justify-center">{@html renderPixelTreeSVG(type, 3)}</div>
+									<div class="relative flex h-10 w-10 items-end justify-center overflow-hidden">
+										<img src={getPixelTreeAsset(type, 3)} alt="" class="pixel-art relative z-10 h-full w-full translate-y-[12%] object-contain object-bottom" />
+										<div class="absolute inset-x-0 bottom-0 z-20 h-1 bg-mossDark"></div>
+									</div>
 									<span class="font-silk text-[10px] capitalize">{type}</span>
 								</button>
 							{/each}

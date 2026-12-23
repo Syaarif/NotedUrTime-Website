@@ -4,17 +4,21 @@
 	let {
 		friends,
 		activeFriendId,
+		mobileChatOpen,
 		onSelect,
 		onViewProfile,
 		onSendChat,
-		onAddFriend
+		onAddFriend,
+		onMobileBack
 	}: {
 		friends: Friend[];
 		activeFriendId: string | null;
+		mobileChatOpen: boolean;
 		onSelect: (id: string) => void;
 		onViewProfile: (friend: Friend) => void;
 		onSendChat: (id: string, text: string) => void;
 		onAddFriend: (username: string) => void;
+		onMobileBack: () => void;
 	} = $props();
 
 	let chatInput = $state('');
@@ -37,7 +41,7 @@
 </script>
 
 <div class="anim-screen grid grid-cols-1 gap-6 lg:grid-cols-12">
-	<section class="flex flex-col gap-4 lg:col-span-5">
+	<section class="flex flex-col gap-4 lg:col-span-5 lg:flex {mobileChatOpen ? 'hidden' : ''}">
 		<div class="px-card flex flex-col gap-3 bg-slateMid p-4">
 			<div class="flex items-center justify-between">
 				<h2 class="font-pixel text-xs text-parchment sm:text-sm">DAFTAR TEMAN</h2>
@@ -76,21 +80,24 @@
 		</div>
 	</section>
 
-	<section class="flex flex-col lg:col-span-7">
-		<div class="px-card flex h-[520px] flex-col overflow-hidden bg-slateDeep">
+	<section class="flex flex-col lg:col-span-7 lg:flex {!mobileChatOpen ? 'hidden' : ''}">
+		<div class="px-card flex h-[calc(100dvh-9rem)] min-h-[420px] flex-col overflow-hidden bg-slateDeep lg:h-[520px]">
 			{#if activeFriend}
-				<div class="flex items-center justify-between border-b-[3px] border-ink bg-slateMid p-3.5">
-					<div class="flex items-center gap-3">
-						<div class="flex h-9 w-9 items-center justify-center border-2 border-ink bg-slateNight">{@html renderPixelAvatarSVG(activeFriend.color)}</div>
-						<div>
-							<div class="flex flex-wrap items-center gap-2">
-								<span class="font-silk text-sm font-bold text-parchment">{activeFriend.name}</span>
-								<span class="border border-ink px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink" style:background-color={getRankForLevel(activeFriend.level).color}>{getRankForLevel(activeFriend.level).name}</span>
+				<div class="flex flex-col gap-2 border-b-[3px] border-ink bg-slateMid p-3.5">
+					<button onclick={onMobileBack} class="px-btn w-fit bg-slateNight px-3 py-1.5 font-silk text-[10px] text-parchment lg:hidden">← Kembali</button>
+					<div class="flex items-center justify-between gap-2">
+						<div class="flex min-w-0 items-center gap-3">
+							<div class="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-ink bg-slateNight">{@html renderPixelAvatarSVG(activeFriend.color)}</div>
+							<div class="min-w-0">
+								<div class="flex flex-wrap items-center gap-2">
+									<span class="font-silk text-sm font-bold text-parchment">{activeFriend.name}</span>
+									<span class="border border-ink px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink" style:background-color={getRankForLevel(activeFriend.level).color}>{getRankForLevel(activeFriend.level).name}</span>
+								</div>
+								<span class="font-mono text-[11px] text-mossLight">{activeFriend.online ? 'Online' : 'Terakhir aktif baru-baru ini'}</span>
 							</div>
-							<span class="font-mono text-[11px] text-mossLight">{activeFriend.online ? 'Online' : 'Terakhir aktif baru-baru ini'}</span>
 						</div>
+						<button onclick={() => onViewProfile(activeFriend)} class="px-btn shrink-0 bg-parchment px-2.5 py-1.5 font-silk text-[10px] font-bold text-ink">Lihat Profil</button>
 					</div>
-					<button onclick={() => onViewProfile(activeFriend)} class="px-btn bg-parchment px-2.5 py-1.5 font-silk text-[10px] font-bold text-ink">Lihat Profil</button>
 				</div>
 				<div class="flex-1 space-y-3 overflow-y-auto bg-slateNight/60 p-4">
 					{#each activeFriend.chats as message}

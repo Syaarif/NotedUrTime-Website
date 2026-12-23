@@ -12,12 +12,16 @@
 		SMART_REPLIES,
 		STORAGE_KEY,
 		TREE_STAGES,
+		getCategoryIcon,
 		getLevelProgress,
+		getPixelTreeAsset,
 		getRankForLevel,
 		getTreeStageForLevel,
+		getXpRequiredForLevel,
 		renderPixelAvatarSVG,
-		renderPixelTreeSVG,
 		type Friend,
+		type ForestTree,
+		type CompletedQuest,
 		type Task,
 		type TaskFilter,
 		type TaskTag,
@@ -32,12 +36,98 @@
 		user: UserState;
 		tasks: Task[];
 		friends: Friend[];
+		forest: ForestTree[];
 		activeFriendId: string | null;
 		taskFilter: TaskFilter;
 		starterTreeChoice: TreeType;
 	};
 	type FloatText = { id: number; text: string; x: number; y: number; color: string };
 	type Toast = { id: number; message: string; classes: string };
+	type CompletionBurst = { id: number; x: number; y: number };
+	const taskTags: TaskTag[] = ['Baca', 'Belajar', 'Ibadah', 'Istirahat', 'Kerja', 'Makan', 'Olahraga', 'Lainnya', 'Pribadi', 'Kreatif'];
+	const forestTreeTypes: TreeType[] = ['pine', 'sakura', 'beringin', 'maple'];
+	const statusLegend = [
+		{ id: 'status_belum', label: 'Belum' },
+		{ id: 'status_sebagian', label: 'Sebagian' },
+		{ id: 'status_selesai', label: 'Selesai' },
+		{ id: 'status_dilewati', label: 'Dilewati' }
+	];
+	const maxTreeXp = getXpRequiredForLevel(TREE_STAGES[TREE_STAGES.length - 1].minLevel);
+	const categoryClasses: Record<TaskTag, string> = {
+		Baca: 'bg-parchment text-ink',
+		Belajar: 'bg-moss text-parchment',
+		Ibadah: 'bg-gold text-ink',
+		Istirahat: 'bg-diamond text-ink',
+		Kerja: 'bg-maple text-ink',
+		Lainnya: 'bg-slateLight text-parchment',
+		Makan: 'bg-sakura text-ink',
+		Olahraga: 'bg-diamond text-ink',
+		Pribadi: 'bg-sakura text-ink',
+		Kreatif: 'bg-gold text-ink'
+	};
+
+	function createForestTree(
+		type: TreeType,
+		xp: number,
+		id: string = crypto.randomUUID(),
+		completedQuests: CompletedQuest[] = [],
+		maxedAt?: string
+	): ForestTree {
+		const safeXp = Math.max(0, xp);
+		const level = getLevelProgress(safeXp).level;
+		const stage = getTreeStageForLevel(level).stage;
+		return { id, type, xp: safeXp, level, stage, isActive: true, isMaxed: stage === 5, completedQuests, maxedAt };
+	}
+
+	function isTreeType(value: unknown): value is TreeType {
+		return value === 'pine' || value === 'sakura' || value === 'beringin' || value === 'maple';
+	}
+
+	function isTaskTag(value: unknown): value is TaskTag {
+		return taskTags.some((tag) => tag === value);
+	}
+
+	function normalizeForest(value: unknown, user: UserState): ForestTree[] {
+		const forest: ForestTree[] = [];
+		if (Array.isArray(value)) {
+			for (const item of value) {
+				if (!item || typeof item !== 'object') continue;
+				const tree = item as Partial<ForestTree>;
+				if (typeof tree.id !== 'string' || !isTreeType(tree.type) || typeof tree.xp !== 'number' || !Number.isFinite(tree.xp)) continue;
+				const completedQuests = Array.isArray(tree.completedQuests)
+					? tree.completedQuests.filter((quest): quest is CompletedQuest => {
+							if (!quest || typeof quest !== 'object') return false;
+							const candidate = quest as Partial<CompletedQuest>;
+							return (
+								typeof candidate.id === 'string' &&
+								typeof candidate.title === 'string' &&
+								isTaskTag(candidate.tag) &&
+								typeof candidate.xp === 'number' &&
+								Number.isFinite(candidate.xp) &&
+								typeof candidate.completedAt === 'string'
+							);
+						})
+					: [];
+				forest.push(
+					createForestTree(
+						tree.type,
+						tree.xp,
+						tree.id,
+						completedQuests,
+						typeof tree.maxedAt === 'string' ? tree.maxedAt : undefined
+					)
+				);
+			}
+		}
+		if (forest.length === 0) return [createForestTree(user.treeType, user.totalXp, 'migrated-starter-tree')];
+
+		const savedActive = Array.isArray(value)
+			? value.find((tree) => tree && typeof tree === 'object' && (tree as Partial<ForestTree>).isActive === true) as Partial<ForestTree> | undefined
+			: undefined;
+		const activeId = savedActive?.id;
+		const activeIndex = Math.max(0, forest.findIndex((tree) => tree.id === activeId));
+		return forest.map((tree, index) => ({ ...tree, isActive: index === activeIndex }));
+	}
 
 	function makeInitialState(): AppState {
 		return {
@@ -49,6 +139,7 @@
 				recentQuests: [...friend.recentQuests],
 				chats: friend.chats.map((chat) => ({ ...chat }))
 			})),
+			forest: [createForestTree('pine', 65, 'starter-tree')],
 			activeFriendId: 'f-alfarizi',
 			taskFilter: 'all',
 			starterTreeChoice: 'pine'
@@ -63,10 +154,14 @@
 	let editingTaskId = $state<string | null>(null);
 	let profileModalOpen = $state(false);
 	let levelUpModalOpen = $state(false);
+	let plantTreeModalOpen = $state(false);
+	let selectedTreeHistory = $state<ForestTree | null>(null);
 	let friendProfile = $state<Friend | null>(null);
+	let mobileChatOpen = $state(false);
 	let newLevel = $state(1);
 	let toasts = $state<Toast[]>([]);
 	let floatTexts = $state<FloatText[]>([]);
+	let completionBursts = $state<CompletionBurst[]>([]);
 	let taskForm = $state({
 		title: '',
 		start: '09:00',
@@ -78,11 +173,22 @@
 	let activeFriend = $derived(appState.friends.find((friend) => friend.id === appState.activeFriendId) ?? appState.friends[0] ?? null);
 	let progress = $derived(getLevelProgress(appState.user.totalXp));
 	let rank = $derived(getRankForLevel(progress.level));
-	let treeStage = $derived(getTreeStageForLevel(progress.level));
+	let activeTree = $derived(appState.forest.find((tree) => tree.isActive) ?? appState.forest[0] ?? null);
+	let archivedTrees = $derived(appState.forest.filter((tree) => tree.isMaxed && !tree.isActive));
+	let treeProgress = $derived(getLevelProgress(activeTree?.xp ?? 0));
+	let treeStage = $derived(getTreeStageForLevel(treeProgress.level));
+	let canPlantNewTree = $derived(activeTree?.isMaxed ?? false);
 	let visibleTasks = $derived(
 		appState.tasks.filter((task) => appState.taskFilter === 'all' || (appState.taskFilter === 'active' ? !task.done : task.done))
 	);
 	let doneCount = $derived(appState.tasks.filter((task) => task.done).length);
+	let statusSummary = $derived(
+		appState.tasks.length === 0 || doneCount === 0
+			? 'status_belum'
+			: doneCount === appState.tasks.length
+				? 'status_selesai'
+				: 'status_sebagian'
+	);
 	let dateLabel = $derived(new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
 	let selectedFriendStage = $derived(friendProfile ? getTreeStageForLevel(friendProfile.level) : null);
 
@@ -92,13 +198,18 @@
 			if (saved) {
 				const parsed = JSON.parse(saved) as Partial<AppState>;
 				if (parsed.user && typeof parsed.user.totalXp === 'number') {
+					const user = { ...appState.user, ...parsed.user };
+					const forest = normalizeForest(parsed.forest, user);
+					user.treeType = forest.find((tree) => tree.isActive)?.type ?? forest[0].type;
 					appState = {
 						...appState,
 						...parsed,
-						user: { ...appState.user, ...parsed.user },
+						user,
+						forest,
 						tasks: Array.isArray(parsed.tasks) ? parsed.tasks : appState.tasks,
 						friends: Array.isArray(parsed.friends) ? parsed.friends : appState.friends
 					};
+					saveState();
 				}
 			}
 		} catch (error) {
@@ -128,6 +239,7 @@
 		if (mode === 'signup') {
 			appState.user = { name, username, totalXp: 0, treeType: tree, streak: 1 };
 			appState.starterTreeChoice = tree;
+			appState.forest = [createForestTree(tree, 0)];
 		} else {
 			appState.user.username = username;
 			if (appState.user.name === 'Petualang') appState.user.name = username.charAt(0).toUpperCase() + username.slice(1);
@@ -144,6 +256,7 @@
 			appState.user.name = 'Budi Santoso';
 			appState.user.username = 'budi_demo';
 			appState.user.totalXp = 140;
+			appState.forest = [createForestTree('pine', 140, 'demo-tree')];
 		}
 		saveState();
 		screen = 'home';
@@ -166,10 +279,28 @@
 		}, 1150);
 	}
 
+	function spawnCompletionBurst(x: number, y: number) {
+		const id = ++nextEffectId;
+		completionBursts = [...completionBursts, { id, x, y }];
+		setTimeout(() => {
+			completionBursts = completionBursts.filter((burst) => burst.id !== id);
+		}, 800);
+	}
+
 	function awardXp(amount: number, x = window.innerWidth / 2, y = window.innerHeight / 2) {
 		const before = getLevelProgress(appState.user.totalXp);
 		appState.user.totalXp = Math.max(0, appState.user.totalXp + amount);
 		const after = getLevelProgress(appState.user.totalXp);
+		const tree = appState.forest.find((item) => item.isActive);
+		if (tree && !tree.isMaxed) {
+			tree.xp = Math.min(maxTreeXp, Math.max(0, tree.xp + amount));
+			const treeLevel = getLevelProgress(tree.xp).level;
+			tree.stage = getTreeStageForLevel(treeLevel).stage;
+			tree.level = treeLevel;
+			const wasMaxed = tree.isMaxed;
+			tree.isMaxed = tree.stage === 5;
+			if (!wasMaxed && tree.isMaxed) tree.maxedAt = new Date().toISOString();
+		}
 		saveState();
 		if (amount > 0) spawnFloatingText(`+${amount} XP`, x, y, '#68a378');
 		if (after.level > before.level) {
@@ -182,10 +313,18 @@
 		spawnFloatingText('♥ +Semangat!', event.clientX, event.clientY, '#e899a8');
 	}
 
-	function changeTreeType(type: TreeType) {
+	function plantNewTree(type: TreeType) {
+		if (!activeTree?.isMaxed) {
+			showToast('Pohon baru hanya bisa ditanam setelah pohon aktif mencapai Stage 5.', 'bg-maple text-ink');
+			return;
+		}
+		activeTree.isActive = false;
+		const tree = createForestTree(type, 0);
+		appState.forest.push(tree);
 		appState.user.treeType = type;
+		plantTreeModalOpen = false;
 		saveState();
-		showToast(`Jenis pohon diubah ke ${type.toUpperCase()}!`);
+		showToast(`Pohon ${type.toUpperCase()} baru ditanam!`);
 	}
 
 	function openAddTask() {
@@ -221,7 +360,22 @@
 		const button = event.currentTarget as HTMLElement;
 		const rect = button.getBoundingClientRect();
 		if (task.done) {
+			const tree = appState.forest.find((item) => item.isActive);
+			if (tree) {
+				const completedQuest: CompletedQuest = {
+					id: task.id,
+					title: task.title,
+					tag: task.tag,
+					xp: task.xp,
+					completedAt: new Date().toISOString()
+				};
+				tree.completedQuests = [
+					...tree.completedQuests.filter((quest) => quest.id !== task.id),
+					completedQuest
+				];
+			}
 			awardXp(task.xp, rect.left + 10, rect.top);
+			spawnCompletionBurst(rect.left, rect.top - 12);
 			showToast(`Quest selesai! +${task.xp} XP untuk pohonmu.`);
 		} else {
 			awardXp(-task.xp, rect.left, rect.top);
@@ -257,7 +411,7 @@
 		}
 		const name = cleanUsername.charAt(0).toUpperCase() + cleanUsername.slice(1);
 		const colors = ['#4a7c59', '#e899a8', '#d97736', '#4adede'];
-		const types: TreeType[] = ['pine', 'sakura', 'maple'];
+		const types: TreeType[] = forestTreeTypes;
 		const friend: Friend = {
 			id: `f-${crypto.randomUUID()}`,
 			name,
@@ -291,6 +445,19 @@
 		profileModalOpen = false;
 		showToast('Data demo di-reset ke awal.', 'bg-maple text-ink');
 	}
+
+	function formatCompletionDate(value?: string) {
+		if (!value) return 'Tanggal tidak tersedia';
+		const date = new Date(value);
+		return Number.isNaN(date.getTime())
+			? 'Tanggal tidak tersedia'
+			: date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+	}
+
+	function archivedTreeLeft(index: number, count: number) {
+		const left = count <= 1 ? 38 : 5 + (index * 65) / (count - 1);
+		return `${left}%`;
+	}
 </script>
 
 <svelte:head>
@@ -306,7 +473,7 @@
 	<Auth initialMode={authMode} onLogin={handleLogin} onDemo={enterDemo} onBack={() => (screen = 'landing')} />
 {:else}
 	<div class="min-h-screen bg-slateNight bg-pixel-grid text-parchment">
-		<Navbar user={appState.user} {rank} level={progress.level} {activeTab} onTabChange={(tab) => (activeTab = tab)} onOpenProfile={() => (profileModalOpen = true)} />
+		<Navbar user={appState.user} {rank} level={progress.level} {activeTab} onTabChange={(tab) => { activeTab = tab; mobileChatOpen = false; }} onOpenProfile={() => (profileModalOpen = true)} />
 		<main class="mx-auto w-full max-w-7xl flex-1 px-3 py-6 sm:px-6">
 			{#if activeTab === 'quests'}
 				<div class="anim-screen grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -317,28 +484,43 @@
 								<p class="mt-1 font-mono text-xs text-parchmentDark">{dateLabel}</p>
 							</div>
 							<div class="flex items-center gap-3">
-								<div class="border-2 border-ink bg-slateDeep px-3 py-1.5 font-mono text-xs">
-									<span class="text-parchmentDark">Selesai:</span><span class="ml-1 font-bold text-mossLight">{doneCount}/{appState.tasks.length}</span>
+								<div class="flex items-center gap-1.5 border-2 border-ink bg-slateDeep px-3 py-1.5 font-mono text-xs">
+									<img src="/Assets/icons/status/{statusSummary}.webp" alt="" class="pixel-art h-5 w-5 object-contain" />
+									<span class="text-parchmentDark">Selesai:</span><span class="font-bold text-mossLight">{doneCount}/{appState.tasks.length}</span>
 								</div>
-								<button onclick={openAddTask} class="px-btn bg-maple px-3.5 py-2 font-silk text-xs font-bold text-ink">+ Tambah Jadwal</button>
+								<button onclick={openAddTask} class="px-btn flex items-center gap-2 bg-maple px-3.5 py-2 font-silk text-xs font-bold text-ink">
+									<img src="/Assets/icons/ui/ui_tambah.webp" alt="" class="pixel-art h-5 w-5 object-contain" />Tambah Jadwal
+								</button>
 							</div>
 						</div>
 						<div class="flex flex-wrap items-center gap-2">
 							{#each [{ id: 'all', label: 'Semua' }, { id: 'active', label: 'Aktif' }, { id: 'done', label: 'Selesai' }] as filter}
 								<button onclick={() => (appState.taskFilter = filter.id as TaskFilter)} class="px-btn px-3 py-1.5 font-silk text-xs {appState.taskFilter === filter.id ? 'bg-parchment font-bold text-ink' : 'bg-slateMid text-parchment'}">{filter.label}</button>
 							{/each}
+							<div class="flex flex-wrap items-center gap-2 border-l-2 border-slateLight pl-2" aria-label="Legenda status quest">
+								{#each statusLegend as status}
+									<span class="flex items-center gap-1 font-mono text-[9px] text-parchmentDark" title={status.label}>
+										<img src="/Assets/icons/status/{status.id}.webp" alt="" class="pixel-art h-4 w-4 object-contain" />
+										{status.label}
+									</span>
+								{/each}
+							</div>
 						</div>
 						<div class="flex flex-col gap-3">
 							{#each visibleTasks as task (task.id)}
 								<article class="px-card flex items-center justify-between gap-3 p-4 {task.done ? 'bg-slateDeep/80 opacity-80' : 'bg-slateMid'}">
 									<div class="flex min-w-0 flex-1 items-start gap-3">
-										<button onclick={(event) => toggleTask(task, event)} aria-label={task.done ? 'Tandai belum selesai' : 'Tandai selesai'} class="mt-0.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center border-[3px] border-ink font-pixel text-xs transition-colors {task.done ? 'bg-mossLight text-ink' : 'bg-slateNight text-transparent'}">✓</button>
+										<button onclick={(event) => toggleTask(task, event)} aria-label={task.done ? 'Tandai belum selesai' : 'Tandai selesai'} class="mt-0.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border-[3px] border-ink bg-slateNight transition-colors">
+											<img src="/Assets/icons/status/{task.done ? 'status_selesai' : 'status_belum'}.webp" alt="" class="pixel-art h-full w-full object-contain" />
+										</button>
 										<div class="min-w-0 flex-1">
 											<h2 class="truncate font-silk text-sm {task.done ? 'text-parchmentDark line-through' : 'text-parchment'}">{task.title}</h2>
 											<div class="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px]">
 												<span class="text-parchmentDark">{task.start} - {task.end}</span>
-												<span class="border border-ink px-1.5 py-0.5 text-[10px] font-bold {task.tag === 'Belajar' ? 'bg-moss text-parchment' : task.tag === 'Kerja' ? 'bg-maple text-ink' : task.tag === 'Olahraga' ? 'bg-diamond text-ink' : task.tag === 'Pribadi' ? 'bg-sakura text-ink' : 'bg-gold text-ink'}">{task.tag}</span>
-												<span class="font-bold text-mossLight">+{task.xp} XP</span>
+												<span class="flex items-center gap-1 border border-ink px-1.5 py-0.5 text-[10px] font-bold {categoryClasses[task.tag] ?? categoryClasses.Lainnya}">
+													<img src={getCategoryIcon(task.tag)} alt="" class="pixel-art h-4 w-4 object-contain" />{task.tag === 'Pribadi' || task.tag === 'Kreatif' ? 'Lainnya' : task.tag}
+												</span>
+												<span class="flex items-center gap-1 font-bold text-mossLight"><img src="/Assets/icons/ui/ui_xp.webp" alt="" class="pixel-art h-4 w-4 object-contain" />+{task.xp} XP</span>
 											</div>
 										</div>
 									</div>
@@ -356,6 +538,9 @@
 						</div>
 					</section>
 					<aside class="flex flex-col gap-5 lg:col-span-4">
+						{#each completionBursts as burst (burst.id)}
+							<img src="/Assets/icons/ui/ui_selesai_burst.webp" alt="" class="anim-status-burst pixel-art pointer-events-none fixed z-[120] h-16 w-16 object-contain" style:left="{burst.x}px" style:top="{burst.y}px" />
+						{/each}
 						<div class="px-card relative flex flex-col items-center bg-slateDeep p-5 text-center">
 							{#if floatTexts.length > 0}
 								{#each floatTexts as floating (floating.id)}
@@ -366,73 +551,135 @@
 								<span class="font-silk text-xs uppercase text-mossLight">// Pohonmu</span>
 								<span class="border-2 border-ink bg-moss px-2 py-0.5 font-silk text-[10px] text-parchment">{treeStage.name}</span>
 							</div>
+							{#if canPlantNewTree}
+								<button onclick={() => (plantTreeModalOpen = true)} class="px-btn mb-3 w-full bg-maple px-3 py-2 font-silk text-xs font-bold text-ink">+ Tanam Pohon Baru</button>
+							{:else}
+								<button onclick={() => plantNewTree(appState.user.treeType)} class="mb-3 w-full cursor-pointer border-2 border-slateLight bg-slateMid px-3 py-2 font-silk text-[10px] text-parchmentDark hover:border-maple">Pohon baru terkunci — capai Stage 5</button>
+							{/if}
 							<button onclick={pokeTree} title="Klik pohon untuk menyapa!" class="relative flex h-56 w-full cursor-pointer items-end justify-center overflow-hidden border-[3px] border-ink bg-slateNight transition-colors hover:bg-slateMid/50">
-								<div class="anim-sway relative z-10 flex h-44 w-44 items-end justify-center pb-2">{@html renderPixelTreeSVG(appState.user.treeType, treeStage.stage)}</div>
-								<div class="absolute inset-x-0 bottom-0 h-5 border-t-[3px] border-ink bg-mossDark"></div>
+								<div class="anim-sway absolute bottom-4 z-10 flex h-44 w-44 items-end justify-center">
+									<img src={getPixelTreeAsset(activeTree?.type ?? appState.user.treeType, treeStage.stage)} alt={`Pohon ${activeTree?.type ?? appState.user.treeType} tahap ${treeStage.stage}`} class="pixel-art h-full w-full translate-y-[12%] object-contain object-bottom" />
+								</div>
+								<div class="absolute inset-x-0 bottom-0 z-20 h-5 border-t-[3px] border-ink bg-mossDark"></div>
 							</button>
 							<div class="mt-4 w-full text-left">
 								<div class="mb-1.5 flex items-center justify-between font-mono text-xs">
-									<span class="font-bold text-parchment">Level {progress.level}</span><span class="text-parchmentDark">{progress.currentXp} / {progress.nextXp} XP</span>
+									<span class="flex items-center gap-1 font-bold text-parchment"><img src="/Assets/icons/ui/ui_level.webp" alt="" class="pixel-art h-5 w-5 object-contain" />Level {treeProgress.level}</span>
+									<span class="flex items-center gap-1 text-parchmentDark"><img src="/Assets/icons/ui/ui_xp.webp" alt="" class="pixel-art h-4 w-4 object-contain" />{treeProgress.currentXp} / {treeProgress.nextXp} XP</span>
 								</div>
-								<div class="h-5 w-full border-[3px] border-ink bg-slateNight p-0.5"><div class="h-full bg-mossLight transition-all duration-500" style:width="{progress.pct}%"></div></div>
+								<div class="h-5 w-full border-[3px] border-ink bg-slateNight p-0.5"><div class="h-full bg-mossLight transition-all duration-500" style:width="{treeProgress.pct}%"></div></div>
 								<p class="mt-2 font-mono text-[11px] text-parchmentDark">Selesaikan jadwal untuk memberi nutrisi XP pada pohonmu.</p>
-							</div>
-							<div class="mt-4 flex w-full items-center justify-between gap-2 border-t-2 border-slateLight pt-4">
-								<span class="font-silk text-[10px] text-parchmentDark">Jenis:</span>
-								<div class="flex gap-1.5">
-									{#each ['pine', 'sakura', 'maple'] as option}
-										<button onclick={() => changeTreeType(option as TreeType)} class="cursor-pointer border-2 border-ink px-2 py-1 font-silk text-[10px] {appState.user.treeType === option ? 'bg-moss text-parchment' : 'bg-slateNight text-parchmentDark'}">{option}</button>
-									{/each}
-								</div>
 							</div>
 						</div>
 					</aside>
 				</div>
 			{:else if activeTab === 'tree'}
 				<div class="anim-screen flex flex-col gap-6">
-					<section class="px-card flex flex-col items-center gap-8 bg-slateDeep p-5 sm:p-8 lg:flex-row">
-						<button onclick={pokeTree} class="px-shadow relative flex h-80 w-full cursor-pointer items-end justify-center overflow-hidden border-4 border-ink bg-slateNight sm:h-96 lg:w-1/2">
+					<section class="px-card flex flex-col items-center gap-8 bg-slateDeep bg-cover bg-center p-5 sm:p-8 lg:flex-row" style="background-image: linear-gradient(90deg, rgba(17, 21, 31, 0.88), rgba(17, 21, 31, 0.72)), url('/Assets/forest/bg_hutan_malam.webp')">
+						<button onclick={pokeTree} class="px-shadow relative flex h-80 w-full cursor-pointer items-end justify-center overflow-hidden border-4 border-ink bg-slateNight/35 sm:h-96 lg:w-1/2">
 							<div class="absolute right-8 top-6 h-10 w-10 border-[3px] border-ink bg-parchment"></div>
 							<div class="absolute left-10 top-10 h-2 w-2 bg-parchment"></div><div class="absolute left-28 top-20 h-1.5 w-1.5 bg-sakura"></div>
 							<div class="absolute right-32 top-14 h-2 w-2 bg-mossLight"></div>
-							<div class="anim-sway relative z-10 flex h-64 w-64 items-end justify-center pb-6 sm:h-72 sm:w-72">{@html renderPixelTreeSVG(appState.user.treeType, treeStage.stage)}</div>
-							<div class="absolute inset-x-0 bottom-0 flex h-10 items-center justify-around border-t-4 border-ink bg-mossDark px-4">
+							<img src="/Assets/forest/batu.webp" alt="" class="pixel-art absolute bottom-8 left-3 z-10 h-12 w-16 object-contain sm:left-8" />
+							<img src="/Assets/forest/bunga_liar.webp" alt="" class="pixel-art absolute bottom-8 left-16 z-10 h-10 w-10 object-contain sm:left-24" />
+							<img src="/Assets/forest/semak.webp" alt="" class="pixel-art absolute bottom-8 right-3 z-10 h-14 w-20 object-contain sm:right-8" />
+							<img src="/Assets/forest/papan_penunjuk.webp" alt="" class="pixel-art absolute bottom-8 right-4 z-10 h-24 w-16 object-contain sm:right-12" />
+							<img src="/Assets/forest/kunang_kunang.webp" alt="" class="anim-firefly pixel-art absolute left-[22%] top-[36%] z-20 h-7 w-7 object-contain" />
+							<img src="/Assets/forest/kunang_kunang.webp" alt="" class="anim-firefly pixel-art absolute right-[24%] top-[27%] z-20 h-6 w-6 object-contain [animation-delay:0.8s]" />
+							{#each archivedTrees as tree, index (tree.id)}
+								<div class="absolute bottom-10 z-[1] flex h-28 w-20 items-end justify-center blur-[2px] opacity-45 brightness-75" style:left="{archivedTreeLeft(index, archivedTrees.length)}">
+									<img src={getPixelTreeAsset(tree.type, tree.stage)} alt={`Pohon ${tree.type} lama`} class="pixel-art h-full w-full translate-y-[12%] object-contain object-bottom" />
+								</div>
+							{/each}
+							{#if archivedTrees.length > 0}
+								<div class="pointer-events-none absolute inset-x-0 bottom-10 z-10 h-52 bg-gradient-to-t from-[#1a1f2c]/80 via-[#242b3d]/40 to-transparent"></div>
+							{/if}
+							<div class="anim-sway absolute bottom-9 z-20 flex h-64 w-64 items-end justify-center sm:h-72 sm:w-72">
+								<img src={getPixelTreeAsset(activeTree?.type ?? appState.user.treeType, treeStage.stage)} alt={`Pohon ${activeTree?.type ?? appState.user.treeType} tahap ${treeStage.stage}`} class="pixel-art h-full w-full translate-y-[12%] object-contain object-bottom" />
+							</div>
+							<div class="absolute inset-x-0 bottom-0 z-30 flex h-10 items-center justify-around border-t-4 border-ink bg-mossDark px-4">
 								<div class="h-2 w-3 bg-mossLight"></div><div class="h-2 w-2 bg-parchment/40"></div><div class="h-2 w-4 bg-mossLight"></div>
 							</div>
 						</button>
 						<div class="flex w-full flex-col gap-4 lg:w-1/2">
 							<div>
 								<span class="font-silk text-xs uppercase text-mossLight">// SANCTUARY HUTAN</span>
-								<h1 class="mt-1 font-pixel text-lg text-parchment sm:text-xl">Pohon {appState.user.treeType[0].toUpperCase() + appState.user.treeType.slice(1)}</h1>
+								<h1 class="mt-1 font-pixel text-lg text-parchment sm:text-xl">Pohon {(activeTree?.type ?? appState.user.treeType)[0].toUpperCase() + (activeTree?.type ?? appState.user.treeType).slice(1)}</h1>
 								<p class="mt-2 text-sm text-parchmentDark">Tahap saat ini: <strong class="text-parchment">{treeStage.name}</strong> — {treeStage.desc}</p>
 							</div>
 							<div class="border-[3px] border-ink bg-slateMid p-4">
-								<div class="mb-2 flex justify-between font-mono text-xs"><span>Total XP Terkumpul</span><span class="font-bold text-gold">{appState.user.totalXp} XP</span></div>
-								<div class="h-5 w-full border-[3px] border-ink bg-slateNight p-0.5"><div class="h-full bg-maple transition-all duration-500" style:width="{progress.pct}%"></div></div>
-								<div class="mt-2 flex justify-between font-mono text-[11px] text-parchmentDark"><span>Level {progress.level}</span><span>{progress.nextXp - progress.currentXp} XP lagi menuju Level {progress.level + 1}</span></div>
+								<div class="mb-2 flex justify-between font-mono text-xs"><span class="flex items-center gap-1"><img src="/Assets/icons/ui/ui_xp.webp" alt="" class="pixel-art h-5 w-5 object-contain" />XP Pohon Aktif</span><span class="font-bold text-gold">{activeTree?.xp ?? 0} XP</span></div>
+								<div class="h-5 w-full border-[3px] border-ink bg-slateNight p-0.5"><div class="h-full bg-maple transition-all duration-500" style:width="{treeProgress.pct}%"></div></div>
+								<div class="mt-2 flex justify-between font-mono text-[11px] text-parchmentDark"><span>Level {treeProgress.level}</span><span>{treeProgress.nextXp - treeProgress.currentXp} XP lagi menuju Level {treeProgress.level + 1}</span></div>
 							</div>
 							<div>
-								<span class="mb-2 block font-silk text-xs text-parchmentDark">Ganti Spesies Pohon:</span>
-								<div class="grid grid-cols-3 gap-3">
-									{#each ['pine', 'sakura', 'maple'] as option}
-										<button onclick={() => changeTreeType(option as TreeType)} class="px-btn bg-slateMid py-2.5 font-silk text-xs {appState.user.treeType === option ? 'bg-moss text-parchment' : 'text-parchment'}">{option}</button>
-									{/each}
-								</div>
+								{#if canPlantNewTree}
+									<button onclick={() => (plantTreeModalOpen = true)} class="px-btn w-full bg-maple px-3 py-2.5 font-silk text-xs font-bold text-ink">+ Tanam Pohon Baru</button>
+								{:else}
+									<button onclick={() => plantNewTree(appState.user.treeType)} class="w-full cursor-pointer border-2 border-slateLight bg-slateMid px-3 py-2.5 font-silk text-[10px] text-parchmentDark hover:border-maple">Pohon baru terkunci — capai Stage 5</button>
+								{/if}
 							</div>
 						</div>
 					</section>
 					<section class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
 						{#each TREE_STAGES as stage}
-							<article class="px-card flex flex-col items-center gap-2 p-4 text-center {progress.level >= stage.minLevel ? 'bg-slateMid' : 'bg-slateDeep opacity-60'}">
-								<div class="flex h-20 w-20 items-end justify-center">{@html renderPixelTreeSVG(appState.user.treeType, stage.stage)}</div>
+							<article class="px-card flex flex-col items-center gap-2 p-4 text-center {treeProgress.level >= stage.minLevel ? 'bg-slateMid' : 'bg-slateDeep opacity-60'}">
+								<div class="relative flex h-20 w-20 items-end justify-center overflow-hidden">
+									<img src={getPixelTreeAsset(activeTree?.type ?? appState.user.treeType, stage.stage)} alt={`Pohon ${activeTree?.type ?? appState.user.treeType} tahap ${stage.stage}`} class="pixel-art relative z-10 h-full w-full translate-y-[12%] object-contain object-bottom" />
+									<div class="absolute inset-x-0 bottom-0 z-20 h-2 bg-mossDark"></div>
+								</div>
 								<div class="font-silk text-xs font-bold text-parchment">{stage.name}</div>
-								<div class="font-mono text-[10px] {progress.level >= stage.minLevel ? 'text-mossLight' : 'text-parchmentDark'}">{progress.level >= stage.minLevel ? 'TERBUKA' : `Lv.${stage.minLevel}`}</div>
+								<div class="font-mono text-[10px] {treeProgress.level >= stage.minLevel ? 'text-mossLight' : 'text-parchmentDark'}">{treeProgress.level >= stage.minLevel ? 'TERBUKA' : `Lv.${stage.minLevel}`}</div>
 							</article>
 						{/each}
 					</section>
+					<section class="px-card bg-slateDeep p-5 sm:p-6">
+						<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+							<div>
+								<h2 class="font-pixel text-xs text-parchment sm:text-sm">GALERI HUTAN</h2>
+								<p class="mt-2 font-mono text-xs text-parchmentDark">Riwayat pohon yang telah mencapai Stage 5 beserta misi yang menumbuhkannya.</p>
+							</div>
+							<span class="border-2 border-ink bg-slateMid px-2 py-1 font-silk text-[10px] text-mossLight">{appState.forest.filter((tree) => tree.isMaxed).length} pohon maksimal</span>
+						</div>
+						{#if appState.forest.some((tree) => tree.isMaxed)}
+							<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+								{#each appState.forest.filter((tree) => tree.isMaxed) as tree (tree.id)}
+									<article class="px-card flex flex-col gap-3 bg-slateMid p-4 sm:flex-row sm:items-center">
+										<div class="relative flex h-24 w-24 shrink-0 items-end justify-center overflow-hidden self-center sm:self-auto">
+											<img src={getPixelTreeAsset(tree.type, tree.stage)} alt={`Pohon ${tree.type} maksimal`} class="pixel-art relative z-10 h-full w-full translate-y-[12%] object-contain object-bottom" />
+											<div class="absolute inset-x-0 bottom-0 z-20 h-2 bg-mossDark"></div>
+										</div>
+										<div class="min-w-0 flex-1">
+											<div class="flex flex-wrap items-center justify-between gap-2">
+												<h3 class="font-silk text-sm font-bold capitalize text-parchment">{tree.type}</h3>
+												<span class="border border-ink bg-gold px-2 py-0.5 font-silk text-[10px] font-bold text-ink">{getTreeStageForLevel(tree.level).name}</span>
+											</div>
+											<div class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px] text-parchmentDark">
+												<span>Total XP</span><span class="text-right text-gold">{tree.xp} XP</span>
+												<span>Misi selesai</span><span class="text-right">{tree.completedQuests.length} misi</span>
+												<span>Selesai</span><span class="text-right">{formatCompletionDate(tree.maxedAt)}</span>
+											</div>
+											<button onclick={() => (selectedTreeHistory = tree)} class="px-btn mt-3 w-full bg-parchment px-3 py-1.5 font-silk text-[10px] font-bold text-ink sm:w-auto">Lihat Misi</button>
+										</div>
+									</article>
+								{/each}
+							</div>
+						{:else}
+							<p class="border-2 border-dashed border-slateLight p-5 text-center font-silk text-xs text-parchmentDark">Galeri akan terisi setelah pohon mencapai Stage 5.</p>
+						{/if}
+					</section>
 				</div>
 			{:else}
-				<FriendList friends={appState.friends} activeFriendId={appState.activeFriendId} onSelect={(id) => (appState.activeFriendId = id)} onViewProfile={(friend) => (friendProfile = friend)} onSendChat={handleSendChat} onAddFriend={addFriend} />
+				<FriendList
+					friends={appState.friends}
+					activeFriendId={appState.activeFriendId}
+					{mobileChatOpen}
+					onSelect={(id) => { appState.activeFriendId = id; mobileChatOpen = true; }}
+					onViewProfile={(friend) => (friendProfile = friend)}
+					onSendChat={handleSendChat}
+					onAddFriend={addFriend}
+					onMobileBack={() => (mobileChatOpen = false)}
+				/>
 			{/if}
 		</main>
 
@@ -466,13 +713,15 @@
 							<div>
 								<label for="task-tag" class="mb-1 block font-silk text-xs">Kategori</label>
 								<select id="task-tag" bind:value={taskForm.tag} class="w-full border-[3px] border-ink bg-white px-2 py-2 font-mono text-sm">
-									<option>Belajar</option><option>Kerja</option><option>Olahraga</option><option>Pribadi</option><option>Kreatif</option>
+									{#each taskTags as tag}
+										<option value={tag}>{tag === 'Pribadi' || tag === 'Kreatif' ? `${tag} (tersimpan)` : tag}</option>
+									{/each}
 								</select>
 							</div>
 							<div>
 								<label for="task-xp" class="mb-1 block font-silk text-xs">Reward XP</label>
 								<select id="task-xp" bind:value={taskForm.xp} class="w-full border-[3px] border-ink bg-white px-2 py-2 font-mono text-sm">
-									<option value={20}>+20 XP (Ringan)</option><option value={35}>+35 XP (Sedang)</option><option value={50}>+50 XP (Berat)</option><option value={80}>+80 XP (Boss Quest)</option>
+									<option value={20}>+20 XP (Ringan)</option><option value={35}>+35 XP (Sedang)</option><option value={50}>+50 XP (Berat)</option><option value={10000}>+80 XP (Boss Quest)</option>
 								</select>
 							</div>
 						</div>
@@ -505,7 +754,12 @@
 							<div class="mt-1 font-pixel text-xs text-parchment">{selectedFriendStage.name}</div>
 							<p class="mt-1 font-mono text-[10px] text-parchmentDark">{selectedFriendStage.desc}</p>
 						</div>
-						<div class="anim-sway flex h-20 w-20 shrink-0 items-end justify-center">{@html renderPixelTreeSVG(friendProfile.treeType, selectedFriendStage.stage)}</div>
+						<div class="relative flex h-20 w-20 shrink-0 items-end justify-center overflow-hidden">
+							<div class="anim-sway relative z-10 flex h-full w-full items-end justify-center">
+								<img src={getPixelTreeAsset(friendProfile.treeType, selectedFriendStage.stage)} alt={`Pohon ${friendProfile.treeType} tahap ${selectedFriendStage.stage}`} class="pixel-art h-full w-full translate-y-[12%] object-contain object-bottom" />
+							</div>
+							<div class="absolute inset-x-0 bottom-0 z-20 h-2 bg-mossDark"></div>
+						</div>
 					</div>
 					<div>
 						<h3 class="mb-2 font-silk text-xs font-bold">Quest Terakhir Diselesaikan:</h3>
@@ -528,6 +782,57 @@
 						<p class="mt-1 font-mono text-xs text-slateMid">Rank: <span class="font-bold text-ink">{getRankForLevel(newLevel).name}</span></p>
 					</div>
 					<button onclick={() => (levelUpModalOpen = false)} class="px-btn w-full bg-slateNight py-3 font-pixel text-xs text-parchment">LANJUTKAN</button>
+				</div>
+			</div>
+		{/if}
+		{#if plantTreeModalOpen}
+			<div class="fixed inset-0 z-[105] flex items-center justify-center bg-ink/85 p-4">
+				<div class="anim-pop px-shadow-lg w-full max-w-md border-4 border-ink bg-parchment p-5 text-ink sm:p-6" role="dialog" aria-modal="true" aria-labelledby="plant-tree-title">
+					<div class="mb-4 flex items-center justify-between border-b-[3px] border-ink pb-3">
+						<div>
+							<h2 id="plant-tree-title" class="font-pixel text-xs sm:text-sm">TANAM POHON BARU</h2>
+							<p class="mt-2 font-mono text-xs text-slateMid">Pohon Stage 5 tetap tersimpan di Koleksi Hutan.</p>
+						</div>
+						<button onclick={() => (plantTreeModalOpen = false)} aria-label="Tutup" class="px-btn flex h-7 w-7 items-center justify-center bg-maple font-pixel text-[10px] text-ink">X</button>
+					</div>
+					<div class="grid grid-cols-3 gap-3">
+						{#each forestTreeTypes as option}
+							<button onclick={() => plantNewTree(option as TreeType)} class="px-btn flex flex-col items-center gap-2 bg-white p-3 font-silk text-xs capitalize text-ink">
+								<div class="relative flex h-16 w-16 items-end justify-center overflow-hidden">
+									<img src={getPixelTreeAsset(option as TreeType, 1)} alt="" class="pixel-art relative z-10 h-full w-full translate-y-[12%] object-contain object-bottom" />
+									<div class="absolute inset-x-0 bottom-0 z-20 h-1.5 bg-mossDark"></div>
+								</div>
+								{option}
+							</button>
+						{/each}
+					</div>
+				</div>
+			</div>
+		{/if}
+		{#if selectedTreeHistory}
+			<div class="fixed inset-0 z-[115] flex items-center justify-center bg-ink/85 p-4">
+				<div class="anim-pop px-shadow-lg max-h-[85vh] w-full max-w-lg overflow-hidden border-4 border-ink bg-parchment text-ink" role="dialog" aria-modal="true" aria-labelledby="tree-history-title">
+					<div class="flex items-start justify-between gap-3 border-b-[3px] border-ink p-4 sm:p-5">
+						<div>
+							<h2 id="tree-history-title" class="font-pixel text-xs sm:text-sm">MISI POHON {selectedTreeHistory.type.toUpperCase()}</h2>
+							<p class="mt-2 font-mono text-xs text-slateMid">{selectedTreeHistory.completedQuests.length} misi tercatat · {selectedTreeHistory.xp} XP</p>
+						</div>
+						<button onclick={() => (selectedTreeHistory = null)} aria-label="Tutup riwayat misi" class="px-btn flex h-7 w-7 shrink-0 items-center justify-center bg-maple font-pixel text-[10px] text-ink">X</button>
+					</div>
+					<div class="max-h-[65vh] space-y-2 overflow-y-auto p-4 sm:p-5">
+						{#each selectedTreeHistory.completedQuests as quest (quest.id)}
+							<article class="flex items-start gap-3 border-2 border-ink bg-white p-3">
+								<img src={getCategoryIcon(quest.tag)} alt="" class="pixel-art h-8 w-8 shrink-0 object-contain" />
+								<div class="min-w-0 flex-1">
+									<h3 class="font-silk text-xs font-bold">{quest.title}</h3>
+									<p class="mt-1 font-mono text-[10px] text-slateMid">{quest.tag} · {formatCompletionDate(quest.completedAt)}</p>
+								</div>
+								<span class="shrink-0 font-mono text-[10px] font-bold text-mossDark">+{quest.xp} XP</span>
+							</article>
+						{:else}
+							<p class="border-2 border-dashed border-slateLight p-5 text-center font-silk text-xs text-slateMid">Belum ada riwayat misi yang tersimpan untuk pohon ini.</p>
+						{/each}
+					</div>
 				</div>
 			</div>
 		{/if}
