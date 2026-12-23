@@ -4,12 +4,10 @@
 	let {
 		initialMode = 'signup',
 		onLogin,
-		onDemo,
 		onBack
 	}: {
 		initialMode?: 'signin' | 'signup';
 		onLogin: (email: string, name: string, username: string, password: string, tree: TreeType, mode: 'signin' | 'signup') => Promise<void>;
-		onDemo: () => void;
 		onBack: () => void;
 	} = $props();
 
@@ -104,14 +102,12 @@
 					</div>
 					<button type="submit" disabled={submitting} class="px-btn mt-1 w-full bg-maple py-3.5 font-pixel text-xs font-bold text-ink hover:bg-mapleDark hover:text-parchment disabled:cursor-wait disabled:opacity-60">{submitting ? 'MEMBUAT AKUN...' : 'BUAT AKUN & MULAI'}</button>
 					<p class="text-center font-mono text-[11px] text-slateMid">
-						Sudah punya akun? <button type="button" onclick={() => (mode = 'signin')} class="cursor-pointer font-bold underline">Sign In</button> atau
-						<button type="button" onclick={onDemo} class="cursor-pointer font-bold text-mapleDark underline">Demo Langsung</button>.
+						Sudah punya akun? <button type="button" onclick={() => (mode = 'signin')} class="cursor-pointer font-bold underline">Sign In</button>.
 					</p>
 				{:else}
 					<button type="submit" disabled={submitting} class="px-btn mt-1 w-full bg-moss py-3.5 font-pixel text-xs text-parchment hover:bg-mossLight disabled:cursor-wait disabled:opacity-60">{submitting ? 'MEMASUKI HUTAN...' : 'MASUK HUTAN'}</button>
 					<p class="text-center font-mono text-[11px] text-slateMid">
-						Belum punya akun? Klik tab <button type="button" onclick={() => (mode = 'signup')} class="cursor-pointer font-bold underline">Sign Up</button> atau
-						<button type="button" onclick={onDemo} class="cursor-pointer font-bold text-mapleDark underline">Demo Langsung</button>.
+						Belum punya akun? Klik tab <button type="button" onclick={() => (mode = 'signup')} class="cursor-pointer font-bold underline">Sign Up</button>.
 					</p>
 				{/if}
 			</form>

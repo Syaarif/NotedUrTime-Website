@@ -5,14 +5,12 @@
 		user,
 		tasks,
 		onClose,
-		onReset,
 		onLogout,
 		onUpdateProfile
 	}: {
 		user: UserState;
 		tasks: Task[];
 		onClose: () => void;
-		onReset: () => void;
 		onLogout: () => void;
 		onUpdateProfile: (profile: { displayName: string; username: string; avatarColor: string }) => Promise<void>;
 	} = $props();
@@ -164,8 +162,7 @@
 				{/each}
 			</div>
 		</div>
-		<div class="flex items-center justify-between border-t-[3px] border-ink pt-3">
-			<button onclick={onReset} class="cursor-pointer font-mono text-xs text-slateMid underline hover:text-ink">Reset Data</button>
+		<div class="flex justify-end border-t-[3px] border-ink pt-3">
 			<button onclick={onLogout} class="px-btn bg-slateNight px-4 py-2 font-silk text-xs text-parchment">Keluar (Logout)</button>
 		</div>
 	</div>

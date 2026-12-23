@@ -9,9 +9,6 @@
 	import ProfileModal from '#lib/components/ProfileModal.svelte';
 	import { supabase } from '#lib/supabase.ts';
 	import {
-		DEFAULT_FRIENDS,
-		DEFAULT_TASKS,
-		SMART_REPLIES,
 		STORAGE_KEY,
 		TREE_STAGES,
 		getCategoryIcon,
@@ -34,8 +31,7 @@
 	type Screen = 'splash' | 'landing' | 'auth' | 'home';
 	type Tab = 'quests' | 'tree' | 'friends';
 	type AppState = {
-		isLoggedIn: boolean;
-		authMode: 'none' | 'demo' | 'supabase';
+		authMode: 'none' | 'supabase';
 		user: UserState;
 		tasks: Task[];
 		friends: Friend[];
@@ -134,17 +130,12 @@
 
 	function makeInitialState(): AppState {
 		return {
-			isLoggedIn: false,
 			authMode: 'none',
-			user: { name: 'Petualang', username: 'petualang', totalXp: 65, treeType: 'pine', streak: 3, avatarColor: '#4a7c59' },
-			tasks: DEFAULT_TASKS.map((task) => ({ ...task })),
-			friends: DEFAULT_FRIENDS.map((friend) => ({
-				...friend,
-				recentQuests: [...friend.recentQuests],
-				chats: friend.chats.map((chat) => ({ ...chat }))
-			})),
-			forest: [createForestTree('pine', 65, 'starter-tree')],
-			activeFriendId: 'f-alfarizi',
+			user: { name: '', username: '', totalXp: 0, treeType: 'pine', streak: 0, avatarColor: '#4a7c59' },
+			tasks: [],
+			friends: [],
+			forest: [],
+			activeFriendId: null,
 			taskFilter: 'all',
 			starterTreeChoice: 'pine'
 		};
@@ -214,12 +205,7 @@
 					appState = {
 						...appState,
 						...parsed,
-						authMode:
-							parsed.authMode === 'supabase'
-								? 'supabase'
-								: parsed.authMode === 'demo' || parsed.isLoggedIn
-									? 'demo'
-									: 'none',
+						authMode: 'none',
 						user,
 						forest,
 						tasks: Array.isArray(parsed.tasks) ? parsed.tasks : appState.tasks,
@@ -240,7 +226,6 @@
 						authUserId = null;
 						loadedSupabaseUserId = null;
 						appState.authMode = 'none';
-						appState.isLoggedIn = false;
 						saveState();
 						screen = 'landing';
 						if (realtimeChannel) {
@@ -267,7 +252,6 @@
 				if (!sessionData.session) {
 					if (appState.authMode === 'supabase') {
 						appState.authMode = 'none';
-						appState.isLoggedIn = false;
 						saveState();
 					}
 					return;
@@ -403,7 +387,6 @@
 
 		appState = {
 			...appState,
-			isLoggedIn: true,
 			authMode: 'supabase',
 			user,
 			forest,
@@ -499,7 +482,7 @@
 	}
 
 	function finishSplash() {
-		screen = appState.isLoggedIn ? 'home' : 'landing';
+		screen = authUserId && appState.authMode === 'supabase' ? 'home' : 'landing';
 	}
 
 	function goToAuth(mode: 'signin' | 'signup') {
@@ -582,20 +565,6 @@
 		showToast(mode === 'signup' ? `Akun dibuat! Rawat pohon ${tree.toUpperCase()} pertamamu.` : `Selamat datang kembali, ${appState.user.name}!`);
 	}
 
-	function enterDemo() {
-		appState.isLoggedIn = true;
-		appState.authMode = 'demo';
-		if (appState.user.name === 'Petualang') {
-			appState.user.name = 'Budi Santoso';
-			appState.user.username = 'budi_demo';
-			appState.user.totalXp = 140;
-			appState.forest = [createForestTree('pine', 140, 'demo-tree')];
-		}
-		saveState();
-		screen = 'home';
-		showToast('Masuk dalam mode Demo!');
-	}
-
 	function showToast(message: string, classes = 'bg-moss text-parchment') {
 		const id = ++nextEffectId;
 		toasts = [...toasts, { id, message, classes }];
@@ -621,6 +590,8 @@
 	}
 
 	async function awardXp(amount: number, x = window.innerWidth / 2, y = window.innerHeight / 2) {
+		const userId = authUserId;
+		if (!userId) throw new Error('Sesi Supabase tidak ditemukan. Silakan masuk kembali.');
 		const before = getLevelProgress(appState.user.totalXp);
 		const nextTotalXp = Math.max(0, appState.user.totalXp + amount);
 		const after = getLevelProgress(nextTotalXp);
@@ -638,42 +609,40 @@
 			if (!tree.isMaxed && nextTreeIsMaxed) nextTreeMaxedAt = new Date().toISOString();
 		}
 
-		if (authUserId) {
-			let cloudTreeUpdated = false;
-			if (tree && !tree.isMaxed) {
-				const { error: treeError } = await supabase
+		let cloudTreeUpdated = false;
+		if (tree && !tree.isMaxed) {
+			const { error: treeError } = await supabase
+				.from('trees')
+				.update({
+					xp: nextTreeXp,
+					stage: nextTreeStage,
+					is_maxed: nextTreeIsMaxed,
+					maxed_at: nextTreeMaxedAt ?? null
+				})
+				.eq('id', tree.id)
+				.eq('user_id', userId);
+			if (treeError) throw treeError;
+			cloudTreeUpdated = true;
+		}
+		const { error: profileError } = await supabase
+			.from('profiles')
+			.update({ total_xp: nextTotalXp })
+			.eq('id', userId);
+		if (profileError) {
+			if (tree && cloudTreeUpdated) {
+				const { error: rollbackError } = await supabase
 					.from('trees')
 					.update({
-						xp: nextTreeXp,
-						stage: nextTreeStage,
-						is_maxed: nextTreeIsMaxed,
-						maxed_at: nextTreeMaxedAt ?? null
+						xp: tree.xp,
+						stage: tree.stage,
+						is_maxed: tree.isMaxed,
+						maxed_at: tree.maxedAt ?? null
 					})
 					.eq('id', tree.id)
-					.eq('user_id', authUserId);
-				if (treeError) throw treeError;
-				cloudTreeUpdated = true;
+					.eq('user_id', userId);
+				if (rollbackError) console.error('Gagal mengembalikan progres pohon:', rollbackError);
 			}
-			const { error: profileError } = await supabase
-				.from('profiles')
-				.update({ total_xp: nextTotalXp })
-				.eq('id', authUserId);
-			if (profileError) {
-				if (tree && cloudTreeUpdated) {
-					const { error: rollbackError } = await supabase
-						.from('trees')
-						.update({
-							xp: tree.xp,
-							stage: tree.stage,
-							is_maxed: tree.isMaxed,
-							maxed_at: tree.maxedAt ?? null
-						})
-						.eq('id', tree.id)
-						.eq('user_id', authUserId);
-					if (rollbackError) console.error('Gagal mengembalikan progres pohon:', rollbackError);
-				}
-				throw profileError;
-			}
+			throw profileError;
 		}
 
 		appState.user.totalXp = nextTotalXp;
@@ -701,48 +670,51 @@
 			showToast('Pohon baru hanya bisa ditanam setelah pohon aktif mencapai Stage 5.', 'bg-maple text-ink');
 			return;
 		}
+		const userId = authUserId;
+		if (!userId) {
+			showToast('Sesi Supabase tidak ditemukan. Silakan masuk kembali.', 'bg-maple text-ink');
+			return;
+		}
 		const tree = createForestTree(type, 0);
-		if (authUserId) {
-			let inserted = false;
-			try {
-				const { error: insertError } = await supabase.from('trees').insert({
-					id: tree.id,
-					user_id: authUserId,
-					type,
-					xp: 0,
-					stage: 1,
-					is_active: false,
-					is_maxed: false,
-					maxed_at: null
-				});
-				if (insertError) throw insertError;
-				inserted = true;
+		let inserted = false;
+		try {
+			const { error: insertError } = await supabase.from('trees').insert({
+				id: tree.id,
+				user_id: userId,
+				type,
+				xp: 0,
+				stage: 1,
+				is_active: false,
+				is_maxed: false,
+				maxed_at: null
+			});
+			if (insertError) throw insertError;
+			inserted = true;
 
-				const { error: oldTreeError } = await supabase
-					.from('trees')
-					.update({ is_active: false })
-					.eq('id', activeTree.id)
-					.eq('user_id', authUserId);
-				if (oldTreeError) throw oldTreeError;
+			const { error: oldTreeError } = await supabase
+				.from('trees')
+				.update({ is_active: false })
+				.eq('id', activeTree.id)
+				.eq('user_id', userId);
+			if (oldTreeError) throw oldTreeError;
 
-				const { error: activateError } = await supabase
-					.from('trees')
-					.update({ is_active: true })
-					.eq('id', tree.id)
-					.eq('user_id', authUserId);
-				if (activateError) throw activateError;
+			const { error: activateError } = await supabase
+				.from('trees')
+				.update({ is_active: true })
+				.eq('id', tree.id)
+				.eq('user_id', userId);
+			if (activateError) throw activateError;
 
-				const { error: profileError } = await supabase
-					.from('profiles')
-					.update({ active_tree_id: tree.id })
-					.eq('id', authUserId);
-				if (profileError) throw profileError;
-			} catch (error) {
-				console.error('Gagal menanam pohon Supabase:', error);
-				if (inserted) await rollbackTreePlant(authUserId, activeTree.id, tree.id);
-				showToast(`Gagal menanam pohon: ${getErrorMessage(error)}`, 'bg-maple text-ink');
-				return;
-			}
+			const { error: profileError } = await supabase
+				.from('profiles')
+				.update({ active_tree_id: tree.id })
+				.eq('id', userId);
+			if (profileError) throw profileError;
+		} catch (error) {
+			console.error('Gagal menanam pohon Supabase:', error);
+			if (inserted) await rollbackTreePlant(userId, activeTree.id, tree.id);
+			showToast(`Gagal menanam pohon: ${getErrorMessage(error)}`, 'bg-maple text-ink');
+			return;
 		}
 		activeTree.isActive = false;
 		appState.forest.push(tree);
@@ -802,50 +774,48 @@
 		const title = taskForm.title.trim();
 		if (!title) return;
 		try {
+			const userId = authUserId;
+			if (!userId) throw new Error('Sesi Supabase tidak ditemukan. Silakan masuk kembali.');
 			if (editingTaskId) {
 				const target = appState.tasks.find((task) => task.id === editingTaskId);
 				if (!target) throw new Error('Jadwal yang akan diedit tidak ditemukan.');
-				if (authUserId) {
-					const { data, error } = await supabase
-						.from('quests')
-						.update({
-							title,
-							start_time: taskForm.start,
-							end_time: taskForm.end,
-							tag: taskForm.tag,
-							xp: taskForm.xp
-						})
-						.eq('id', editingTaskId)
-						.eq('user_id', authUserId)
-						.select('id')
-						.maybeSingle();
-					if (error) throw error;
-					if (!data) throw new Error('Jadwal tidak ditemukan atau akses ditolak.');
-				}
+				const { data, error } = await supabase
+					.from('quests')
+					.update({
+						title,
+						start_time: taskForm.start,
+						end_time: taskForm.end,
+						tag: taskForm.tag,
+						xp: taskForm.xp
+					})
+					.eq('id', editingTaskId)
+					.eq('user_id', userId)
+					.select('id')
+					.maybeSingle();
+				if (error) throw error;
+				if (!data) throw new Error('Jadwal tidak ditemukan atau akses ditolak.');
 				Object.assign(target, { ...taskForm, title });
 				showToast('Jadwal berhasil diperbarui.');
 			} else {
 				const task: Task = { ...taskForm, title, id: crypto.randomUUID(), done: false };
-				if (authUserId) {
-					const { data, error } = await supabase
-						.from('quests')
-						.insert({
-							id: task.id,
-							user_id: authUserId,
-							tree_id: activeTree?.id ?? null,
-							title,
-							start_time: taskForm.start,
-							end_time: taskForm.end,
-							tag: taskForm.tag,
-							xp: taskForm.xp,
-							done: false,
-							completed_at: null
-						})
-						.select('id')
-						.single();
-					if (error) throw error;
-					task.id = data.id;
-				}
+				const { data, error } = await supabase
+					.from('quests')
+					.insert({
+						id: task.id,
+						user_id: userId,
+						tree_id: activeTree?.id ?? null,
+						title,
+						start_time: taskForm.start,
+						end_time: taskForm.end,
+						tag: taskForm.tag,
+						xp: taskForm.xp,
+						done: false,
+						completed_at: null
+					})
+					.select('id')
+					.single();
+				if (error) throw error;
+				task.id = data.id;
 				appState.tasks.unshift(task);
 				showToast('Jadwal baru ditambahkan!');
 			}
@@ -867,19 +837,19 @@
 		const tree = appState.forest.find((item) => item.isActive);
 		const previousQuestHistory = tree ? [...tree.completedQuests] : [];
 		let remoteQuestUpdated = false;
+		const userId = authUserId;
 		try {
-			if (authUserId) {
-				const { data, error } = await supabase
-					.from('quests')
-					.update({ done: isDone, completed_at: isDone ? completedAt : previousCompletedAt })
-					.eq('id', task.id)
-					.eq('user_id', authUserId)
-					.select('id')
-					.maybeSingle();
-				if (error) throw error;
-				if (!data) throw new Error('Jadwal tidak ditemukan atau akses ditolak.');
-				remoteQuestUpdated = true;
-			}
+			if (!userId) throw new Error('Sesi Supabase tidak ditemukan. Silakan masuk kembali.');
+			const { data, error } = await supabase
+				.from('quests')
+				.update({ done: isDone, completed_at: isDone ? completedAt : previousCompletedAt })
+				.eq('id', task.id)
+				.eq('user_id', userId)
+				.select('id')
+				.maybeSingle();
+			if (error) throw error;
+			if (!data) throw new Error('Jadwal tidak ditemukan atau akses ditolak.');
+			remoteQuestUpdated = true;
 			task.done = isDone;
 			task.completedAt = isDone ? completedAt ?? undefined : task.completedAt;
 			if (isDone && tree) {
@@ -898,13 +868,13 @@
 			task.done = wasDone;
 			task.completedAt = previousCompletedAt ?? undefined;
 			if (tree) tree.completedQuests = previousQuestHistory;
-			if (remoteQuestUpdated && authUserId) {
+			if (remoteQuestUpdated && userId) {
 				try {
 					const { error: rollbackError } = await supabase
 						.from('quests')
 						.update({ done: wasDone, completed_at: previousCompletedAt })
 						.eq('id', task.id)
-						.eq('user_id', authUserId);
+						.eq('user_id', userId);
 					if (rollbackError) console.error('Gagal mengembalikan status jadwal setelah error:', rollbackError);
 				} catch (rollbackError) {
 					console.error('Gagal mengembalikan status jadwal setelah error:', rollbackError);
@@ -916,22 +886,25 @@
 	}
 
 	async function deleteTask(task: Task) {
-		if (authUserId) {
-			try {
-				const { data, error } = await supabase
-					.from('quests')
-					.delete()
-					.eq('id', task.id)
-					.eq('user_id', authUserId)
-					.select('id')
-					.maybeSingle();
-				if (error) throw error;
-				if (!data) throw new Error('Jadwal tidak ditemukan atau akses ditolak.');
-			} catch (error) {
-				console.error('Gagal menghapus jadwal:', error);
-				showToast(`Gagal menghapus jadwal: ${getErrorMessage(error)}`, 'bg-maple text-ink');
-				return;
-			}
+		const userId = authUserId;
+		if (!userId) {
+			showToast('Sesi Supabase tidak ditemukan. Silakan masuk kembali.', 'bg-maple text-ink');
+			return;
+		}
+		try {
+			const { data, error } = await supabase
+				.from('quests')
+				.delete()
+				.eq('id', task.id)
+				.eq('user_id', userId)
+				.select('id')
+				.maybeSingle();
+			if (error) throw error;
+			if (!data) throw new Error('Jadwal tidak ditemukan atau akses ditolak.');
+		} catch (error) {
+			console.error('Gagal menghapus jadwal:', error);
+			showToast(`Gagal menghapus jadwal: ${getErrorMessage(error)}`, 'bg-maple text-ink');
+			return;
 		}
 		appState.tasks = appState.tasks.filter((item) => item.id !== task.id);
 		saveState();
@@ -941,35 +914,28 @@
 	async function handleSendChat(friendId: string, text: string) {
 		const friend = appState.friends.find((item) => item.id === friendId);
 		if (!friend) return;
-		if (authUserId) {
-			try {
-				const { data, error } = await supabase
-					.from('messages')
-					.insert({ sender_id: authUserId, receiver_id: friendId, content: text, created_at: new Date().toISOString() })
-					.select('created_at')
-					.single();
-				if (error) throw error;
-				friend.chats.push({
-					from: 'me',
-					text,
-					time: new Date(data.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-				});
-				saveState();
-			} catch (error) {
-				console.error('Gagal mengirim pesan Supabase:', error);
-				showToast(`Gagal mengirim pesan: ${getErrorMessage(error)}`, 'bg-maple text-ink');
-			}
+		const userId = authUserId;
+		if (!userId) {
+			showToast('Sesi Supabase tidak ditemukan. Silakan masuk kembali.', 'bg-maple text-ink');
 			return;
 		}
-		friend.chats.push({ from: 'me', text, time: new Date().toTimeString().slice(0, 5) });
-		saveState();
-		setTimeout(() => {
-			const current = appState.friends.find((item) => item.id === friendId);
-			if (!current) return;
-			const reply = SMART_REPLIES[Math.floor(Math.random() * SMART_REPLIES.length)];
-			current.chats.push({ from: 'them', text: reply, time: new Date().toTimeString().slice(0, 5) });
+		try {
+			const { data, error } = await supabase
+				.from('messages')
+				.insert({ sender_id: userId, receiver_id: friendId, content: text, created_at: new Date().toISOString() })
+				.select('created_at')
+				.single();
+			if (error) throw error;
+			friend.chats.push({
+				from: 'me',
+				text,
+				time: new Date(data.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+			});
 			saveState();
-		}, 900);
+		} catch (error) {
+			console.error('Gagal mengirim pesan Supabase:', error);
+			showToast(`Gagal mengirim pesan: ${getErrorMessage(error)}`, 'bg-maple text-ink');
+		}
 	}
 
 	async function addFriend(username: string) {
@@ -978,50 +944,34 @@
 			showToast('Teman dengan username itu sudah ada.', 'bg-maple text-ink');
 			return;
 		}
-		if (authUserId) {
-			try {
-				const { data: profile, error: profileError } = await supabase
-					.from('profiles')
-					.select('id,username')
-					.eq('username', cleanUsername)
-					.maybeSingle();
-				if (profileError) throw profileError;
-				if (!profile || profile.id === authUserId) {
-					showToast(profile ? 'Kamu tidak bisa menambahkan akun sendiri.' : 'Username tidak ditemukan.', 'bg-maple text-ink');
-					return;
-				}
-				const { error: friendshipError } = await supabase
-					.from('friendships')
-					.insert({ user_id: authUserId, friend_id: profile.id, status: 'accepted' });
-				if (friendshipError) throw friendshipError;
-				appState.friends = await loadSupabaseFriends(authUserId);
-				appState.activeFriendId = profile.id;
-				saveState();
-				showToast(`${profile.username} ditambahkan ke daftar teman!`);
-			} catch (error) {
-				console.error('Gagal menambahkan teman Supabase:', error);
-				showToast(`Gagal menambahkan teman: ${getErrorMessage(error)}`, 'bg-maple text-ink');
-			}
+		const userId = authUserId;
+		if (!userId) {
+			showToast('Sesi Supabase tidak ditemukan. Silakan masuk kembali.', 'bg-maple text-ink');
 			return;
 		}
-		const name = cleanUsername.charAt(0).toUpperCase() + cleanUsername.slice(1);
-		const colors = ['#4a7c59', '#e899a8', '#d97736', '#4adede'];
-		const types: TreeType[] = forestTreeTypes;
-		const friend: Friend = {
-			id: `f-${crypto.randomUUID()}`,
-			name,
-			username: cleanUsername,
-			level: Math.floor(Math.random() * 8) + 1,
-			treeType: types[Math.floor(Math.random() * types.length)],
-			online: true,
-			color: colors[Math.floor(Math.random() * colors.length)],
-			recentQuests: ['Baru bergabung di NotedUrTime!'],
-			chats: [{ from: 'them', text: `Halo! Salam kenal, aku ${name}.`, time: new Date().toTimeString().slice(0, 5) }]
-		};
-		appState.friends.unshift(friend);
-		appState.activeFriendId = friend.id;
-		saveState();
-		showToast(`${name} ditambahkan ke daftar teman!`);
+		try {
+			const { data: profile, error: profileError } = await supabase
+				.from('profiles')
+				.select('id,username')
+				.eq('username', cleanUsername)
+				.maybeSingle();
+			if (profileError) throw profileError;
+			if (!profile || profile.id === userId) {
+				showToast(profile ? 'Kamu tidak bisa menambahkan akun sendiri.' : 'Username tidak ditemukan.', 'bg-maple text-ink');
+				return;
+			}
+			const { error: friendshipError } = await supabase
+				.from('friendships')
+				.insert({ user_id: userId, friend_id: profile.id, status: 'accepted' });
+			if (friendshipError) throw friendshipError;
+			appState.friends = await loadSupabaseFriends(userId);
+			appState.activeFriendId = profile.id;
+			saveState();
+			showToast(`${profile.username} ditambahkan ke daftar teman!`);
+		} catch (error) {
+			console.error('Gagal menambahkan teman Supabase:', error);
+			showToast(`Gagal menambahkan teman: ${getErrorMessage(error)}`, 'bg-maple text-ink');
+		}
 	}
 
 	async function updateProfile(profile: { displayName: string; username: string; avatarColor: string }) {
@@ -1032,23 +982,19 @@
 			throw new Error('Username wajib diisi, huruf kecil, tanpa spasi, dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.');
 		}
 
-		if (appState.authMode === 'supabase') {
-			const userId = authUserId;
-			if (!userId) throw new Error('Sesi Supabase tidak ditemukan. Silakan masuk kembali.');
-			const { data, error } = await supabase
-				.from('profiles')
-				.update({ display_name: displayName, username, avatar_color: profile.avatarColor })
-				.eq('id', userId)
-				.select('id')
-				.maybeSingle();
-			if (error) {
-				if (error.code === '23505') throw new Error('Username tersebut sudah digunakan. Pilih username lain.');
-				throw error;
-			}
-			if (!data) throw new Error('Profil tidak ditemukan atau tidak memiliki izin untuk diubah.');
-		} else if (appState.authMode !== 'demo') {
-			throw new Error('Perubahan profil hanya tersedia setelah masuk atau memulai Demo.');
+		const userId = authUserId;
+		if (!userId) throw new Error('Sesi Supabase tidak ditemukan. Silakan masuk kembali.');
+		const { data, error } = await supabase
+			.from('profiles')
+			.update({ display_name: displayName, username, avatar_color: profile.avatarColor })
+			.eq('id', userId)
+			.select('id')
+			.maybeSingle();
+		if (error) {
+			if (error.code === '23505') throw new Error('Username tersebut sudah digunakan. Pilih username lain.');
+			throw error;
 		}
+		if (!data) throw new Error('Profil tidak ditemukan atau tidak memiliki izin untuk diubah.');
 
 		appState.user = {
 			...appState.user,
@@ -1060,38 +1006,28 @@
 	}
 
 	async function logout() {
-		if (authUserId) {
-			try {
-				const { error } = await supabase.auth.signOut();
-				if (error) throw error;
-			} catch (error) {
-				console.error('Gagal keluar dari Supabase:', error);
-				showToast(`Gagal logout: ${getErrorMessage(error)}`, 'bg-maple text-ink');
-				return;
-			}
+		if (!authUserId) {
+			profileModalOpen = false;
+			appState.authMode = 'none';
+			screen = 'landing';
+			showToast('Sesi Supabase tidak ditemukan. Silakan masuk kembali.', 'bg-maple text-ink');
+			return;
+		}
+		try {
+			const { error } = await supabase.auth.signOut();
+			if (error) throw error;
+		} catch (error) {
+			console.error('Gagal keluar dari Supabase:', error);
+			showToast(`Gagal logout: ${getErrorMessage(error)}`, 'bg-maple text-ink');
+			return;
 		}
 		profileModalOpen = false;
 		authUserId = null;
 		loadedSupabaseUserId = null;
-		appState.isLoggedIn = false;
 		appState.authMode = 'none';
 		saveState();
 		screen = 'landing';
 		showToast('Berhasil keluar akun.', 'bg-slateMid text-parchment');
-	}
-
-	function resetDemoData() {
-		if (authUserId) {
-			showToast('Reset Data hanya tersedia untuk mode Demo.', 'bg-maple text-ink');
-			return;
-		}
-		appState = makeInitialState();
-		appState.isLoggedIn = true;
-		appState.authMode = 'demo';
-		appState.user = { name: 'Budi Santoso', username: 'budi_demo', totalXp: 65, treeType: 'pine', streak: 1, avatarColor: '#4a7c59' };
-		saveState();
-		profileModalOpen = false;
-		showToast('Data demo di-reset ke awal.', 'bg-maple text-ink');
 	}
 
 	function formatCompletionDate(value?: string) {
@@ -1116,10 +1052,10 @@
 {#if screen === 'splash'}
 	<Splash onDone={finishSplash} />
 {:else if screen === 'landing'}
-	<Landing onStart={goToAuth} onDemo={enterDemo} />
+	<Landing onStart={goToAuth} />
 {:else if screen === 'auth'}
-	<Auth initialMode={authMode} onLogin={handleLogin} onDemo={enterDemo} onBack={() => (screen = 'landing')} />
-{:else}
+	<Auth initialMode={authMode} onLogin={handleLogin} onBack={() => (screen = 'landing')} />
+{:else if authUserId && appState.authMode === 'supabase'}
 	<div class="min-h-screen bg-slateNight bg-pixel-grid text-parchment">
 		<Navbar user={appState.user} {rank} level={progress.level} {activeTab} onTabChange={(tab) => { activeTab = tab; mobileChatOpen = false; }} onOpenProfile={() => (profileModalOpen = true)} />
 		<main class="mx-auto w-full max-w-7xl flex-1 px-3 py-6 sm:px-6">
@@ -1338,9 +1274,11 @@
 					<div class="anim-pop px-card pointer-events-auto flex items-center justify-between gap-2 p-3 font-silk text-xs {toast.classes}">{toast.message}</div>
 				{/each}
 			</div>
+		{:else}
+			<Landing onStart={goToAuth} />
 		{/if}
 		{#if profileModalOpen}
-			<ProfileModal user={appState.user} tasks={appState.tasks} onClose={() => (profileModalOpen = false)} onReset={resetDemoData} onLogout={logout} onUpdateProfile={updateProfile} />
+			<ProfileModal user={appState.user} tasks={appState.tasks} onClose={() => (profileModalOpen = false)} onLogout={logout} onUpdateProfile={updateProfile} />
 		{/if}
 		{#if taskModalOpen}
 			<div class="fixed inset-0 z-[90] flex items-center justify-center bg-ink/80 p-4">

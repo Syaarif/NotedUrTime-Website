@@ -16,7 +16,7 @@ npm run check
 npm run build
 ```
 
-Application state is cached locally in the browser under `notedurtime_state_v1`. Demo mode stays local; authenticated accounts use Supabase for profile, forest, quest, friendship, and chat data.
+Application data is sourced from Supabase for authenticated accounts and cached locally in the browser under `notedurtime_state_v1`. Without an active Supabase session, the app shows only the Landing and Sign In/Sign Up screens.
 
 Tree growth is tracked per tree in the saved `forest` collection. A new species can be planted after the active tree reaches Stage 5; older completed trees remain in the forest gallery. Existing saved state without a `forest` collection is migrated on load. On mobile, the friend list and chat use separate views; desktop keeps the split layout.
 
@@ -30,4 +30,4 @@ The asset set includes only one Maple tree image (`tree_maple.webp`), so it is r
 
 Configure `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` in `.env`. Sign Up and Sign In use the email address entered in the form. The current signup flow expects Supabase to return a session immediately, so configure email confirmation accordingly. The app uses only the public/anon key—never put a service-role key in client configuration.
 
-Enable Row Level Security and add policies for authenticated users to manage their own profile, trees, quests, friendships, and messages. The friend search also needs authenticated profile lookup by username, and the `messages` table must have Realtime enabled. Supabase errors are surfaced in the UI; the local Demo remains available without an account.
+Enable Row Level Security and add policies for authenticated users to manage their own profile, trees, quests, friendships, and messages. The friend search also needs authenticated profile lookup by username, and the `messages` table must have Realtime enabled. Supabase errors are surfaced in the UI.

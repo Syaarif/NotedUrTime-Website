@@ -2,12 +2,8 @@
 	import { onMount } from 'svelte';
 	import { RANKS, TREE_STAGES, getPixelTreeAsset, renderRankBadgeSVG, type TreeType } from '#lib/store.ts';
 
-	let {
-		onStart,
-		onDemo
-	}: {
+	let { onStart }: {
 		onStart: (mode: 'signin' | 'signup') => void;
-		onDemo: () => void;
 	} = $props();
 
 	let mouseX = $state(0);
@@ -122,7 +118,6 @@
 			<div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
 				<button onclick={() => onStart('signup')} class="px-btn bg-moss px-6 py-4 font-pixel text-xs text-parchment hover:bg-mossLight sm:text-sm">Mulai Sekarang</button>
 				<button onclick={() => onStart('signin')} class="px-btn bg-parchment px-5 py-3.5 font-silk text-xs font-bold text-ink sm:text-sm">Masuk Akun</button>
-				<button onclick={onDemo} class="px-btn bg-slateMid px-5 py-3.5 font-silk text-xs text-parchment sm:text-sm">Demo Langsung &rarr;</button>
 			</div>
 		</div>
 	</div>
@@ -189,6 +184,6 @@
 	</section>
 	<footer class="border-t-4 border-ink bg-slateDeep px-4 py-8 text-center">
 		<p class="mb-2 font-pixel text-xs text-parchment">NotedUrTime</p>
-		<p class="font-mono text-xs text-parchmentDark">Dibuat dengan estetika pixel-art bersih & anti-slop. Data tersimpan lokal di browser Anda.</p>
+		<p class="font-mono text-xs text-parchmentDark">Dibuat dengan estetika pixel-art bersih & anti-slop. Data akun tersinkronisasi dengan Supabase.</p>
 	</footer>
 </section>
