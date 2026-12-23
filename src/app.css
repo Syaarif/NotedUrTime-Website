@@ -1,13 +1,138 @@
 @import "tailwindcss";
 
-/* Pastikan semua gambar pixel art tetap tajam */
-.pixelated {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+@theme {
+	--color-slateNight: #1a1f2c;
+	--color-slateDeep: #11151f;
+	--color-slateMid: #242b3d;
+	--color-slateLight: #313a52;
+	--color-parchment: #f4ecd8;
+	--color-parchmentDark: #e5d9bc;
+	--color-parchmentEdge: #cbbda0;
+	--color-moss: #4a7c59;
+	--color-mossDark: #365c41;
+	--color-mossLight: #68a378;
+	--color-sakura: #e899a8;
+	--color-sakuraDark: #c96f81;
+	--color-maple: #d97736;
+	--color-mapleDark: #ad5821;
+	--color-ink: #11151f;
+	--color-gold: #e6b422;
+	--color-diamond: #4adede;
+	--color-silver: #c0c8d4;
+	--color-perak: #9ba6b8;
+	--color-bronze: #b87333;
+	--font-pixel: "Press Start 2P", monospace;
+	--font-silk: "Silkscreen", monospace;
+	--font-mono: "JetBrains Mono", monospace;
+	--font-sans: "Inter", sans-serif;
 }
 
-/* Contoh utility border kotak ala RPG */
-.rpg-box {
-  border: 4px solid #2b231d;
-  box-shadow: 4px 4px 0px #2b231d;
+@layer base {
+	* {
+		box-sizing: border-box;
+	}
+	html {
+		scroll-behavior: smooth;
+	}
+	body {
+		margin: 0;
+		overflow-x: hidden;
+		background-color: #1a1f2c;
+		color: #f4ecd8;
+		font-family: "Inter", sans-serif;
+	}
 }
+
+.pixel-art {
+	shape-rendering: crispEdges;
+	image-rendering: pixelated;
+}
+.px-shadow { box-shadow: 4px 4px 0 #11151f; }
+.px-shadow-lg { box-shadow: 6px 6px 0 #11151f; }
+.px-shadow-sm { box-shadow: 2px 2px 0 #11151f; }
+.px-shadow-moss { box-shadow: 4px 4px 0 #26422f; }
+.px-shadow-maple { box-shadow: 4px 4px 0 #7a3b12; }
+
+.px-btn {
+	border: 3px solid #11151f;
+	box-shadow: 4px 4px 0 #11151f;
+	transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+	cursor: pointer;
+}
+.px-btn:hover {
+	transform: translate(-2px, -2px);
+	box-shadow: 6px 6px 0 #11151f;
+}
+.px-btn:active {
+	transform: translate(3px, 3px);
+	box-shadow: 1px 1px 0 #11151f;
+}
+.px-card {
+	border: 3px solid #11151f;
+	box-shadow: 4px 4px 0 #11151f;
+	transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.px-card-hover:hover {
+	transform: translate(-2px, -2px);
+	box-shadow: 6px 6px 0 #11151f;
+}
+.bg-pixel-grid {
+	background-image:
+		linear-gradient(to right, rgba(244, 236, 216, 0.04) 1px, transparent 1px),
+		linear-gradient(to bottom, rgba(244, 236, 216, 0.04) 1px, transparent 1px);
+	background-size: 24px 24px;
+}
+
+@keyframes floatY {
+	0%, 100% { transform: translateY(0); }
+	50% { transform: translateY(-8px); }
+}
+@keyframes sway {
+	0%, 100% { transform: rotate(-1.5deg); }
+	50% { transform: rotate(1.5deg); }
+}
+@keyframes driftX {
+	0% { transform: translateX(-10vw); }
+	100% { transform: translateX(110vw); }
+}
+@keyframes leafFall {
+	0% { transform: translate(0, -10px) rotate(0); opacity: 0; }
+	15% { opacity: 1; }
+	85% { opacity: 1; }
+	100% { transform: translate(40px, 220px) rotate(180deg); opacity: 0; }
+}
+@keyframes popIn {
+	0% { transform: scale(0.92) translateY(12px); opacity: 0; }
+	100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+@keyframes xpFloat {
+	0% { transform: translateY(0) scale(0.9); opacity: 1; }
+	50% { transform: translateY(-32px) scale(1.15); opacity: 1; }
+	100% { transform: translateY(-60px) scale(1); opacity: 0; }
+}
+@keyframes pulseDot {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.4; }
+}
+@keyframes shimmerStep {
+	0%, 100% { opacity: 0.85; }
+	50% { opacity: 1; }
+}
+@keyframes screenFadeIn {
+	from { opacity: 0; transform: translateY(8px); }
+	to { opacity: 1; transform: translateY(0); }
+}
+
+.anim-float { animation: floatY 3.5s ease-in-out infinite; }
+.anim-sway { transform-origin: bottom center; animation: sway 4.2s ease-in-out infinite; }
+.anim-pop { animation: popIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.anim-screen { animation: screenFadeIn 0.35s ease-out forwards; }
+.anim-xp-float { animation: xpFloat 1.1s ease-out forwards; pointer-events: none; }
+.anim-pulse-dot { animation: pulseDot 1.6s steps(2, start) infinite; }
+.animate-float-up { animation: xpFloat 1.1s ease-out forwards; pointer-events: none; }
+.hidden-screen { display: none !important; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: #11151f; }
+::-webkit-scrollbar-thumb { background: #4a7c59; border: 2px solid #11151f; }
+::-webkit-scrollbar-thumb:hover { background: #68a378; }
