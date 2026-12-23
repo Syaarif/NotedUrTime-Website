@@ -1051,9 +1051,7 @@
 
 {#if screen === 'splash'}
 	<Splash onDone={finishSplash} />
-{:else if screen === 'landing'}
-	<Landing onStart={goToAuth} />
-{:else if screen === 'auth'}
+{:else if screen === 'auth' && !authUserId}
 	<Auth initialMode={authMode} onLogin={handleLogin} onBack={() => (screen = 'landing')} />
 {:else if authUserId && appState.authMode === 'supabase'}
 	<div class="min-h-screen bg-slateNight bg-pixel-grid text-parchment">
@@ -1274,8 +1272,6 @@
 					<div class="anim-pop px-card pointer-events-auto flex items-center justify-between gap-2 p-3 font-silk text-xs {toast.classes}">{toast.message}</div>
 				{/each}
 			</div>
-		{:else}
-			<Landing onStart={goToAuth} />
 		{/if}
 		{#if profileModalOpen}
 			<ProfileModal user={appState.user} tasks={appState.tasks} onClose={() => (profileModalOpen = false)} onLogout={logout} onUpdateProfile={updateProfile} />
@@ -1424,4 +1420,6 @@
 			</div>
 		{/if}
 	</div>
+{:else}
+	<Landing onStart={goToAuth} />
 {/if}
