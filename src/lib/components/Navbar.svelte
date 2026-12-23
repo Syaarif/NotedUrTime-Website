@@ -41,7 +41,7 @@
 		</nav>
 		<button onclick={onOpenProfile} class="px-btn flex shrink-0 items-center gap-2.5 bg-parchment px-2.5 py-1.5 text-ink">
 			<div class="flex h-8 w-8 items-center justify-center border-2 border-ink bg-slateNight">
-				{@html renderPixelAvatarSVG(user.treeType === 'sakura' ? '#e899a8' : user.treeType === 'maple' ? '#d97736' : '#4a7c59')}
+				{@html renderPixelAvatarSVG(user.avatarColor ?? (user.treeType === 'sakura' ? '#e899a8' : user.treeType === 'maple' ? '#d97736' : '#4a7c59'))}
 			</div>
 			<div class="hidden max-w-[120px] text-left leading-tight sm:block">
 				<div class="flex items-center gap-1.5">

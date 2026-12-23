@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { getRankForLevel, renderPixelAvatarSVG, renderRankBadgeSVG, type Friend } from '#lib/store.ts';
+	import { getRankForLevel, renderPixelAvatarSVG, renderRankBadgeSVG, type Friend, type UserState } from '#lib/store.ts';
 
 	let {
+		user,
 		friends,
 		activeFriendId,
 		mobileChatOpen,
@@ -11,6 +12,7 @@
 		onAddFriend,
 		onMobileBack
 	}: {
+		user: UserState;
 		friends: Friend[];
 		activeFriendId: string | null;
 		mobileChatOpen: boolean;
@@ -46,6 +48,13 @@
 			<div class="flex items-center justify-between">
 				<h2 class="font-pixel text-xs text-parchment sm:text-sm">DAFTAR TEMAN</h2>
 				<span class="border-2 border-ink bg-slateDeep px-2 py-0.5 font-mono text-xs text-mossLight">{friends.filter((friend) => friend.online).length} Online</span>
+			</div>
+			<div class="flex items-center gap-2 border-2 border-ink bg-slateNight p-2">
+				<div class="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-ink bg-slateMid">{@html renderPixelAvatarSVG(user.avatarColor ?? '#4a7c59')}</div>
+				<div class="min-w-0">
+					<div class="truncate font-silk text-xs font-bold text-parchment">{user.name}</div>
+					<div class="truncate font-mono text-[10px] text-parchmentDark">@{user.username}</div>
+				</div>
 			</div>
 			<form onsubmit={submitFriend} class="flex gap-2">
 				<input bind:value={friendInput} type="text" placeholder="Username teman..." class="min-w-0 flex-1 border-[3px] border-ink bg-slateNight px-3 py-2 font-mono text-xs text-parchment focus:border-mossLight focus:outline-none" />

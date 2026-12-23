@@ -8,12 +8,13 @@
 		onBack
 	}: {
 		initialMode?: 'signin' | 'signup';
-		onLogin: (name: string, username: string, password: string, tree: TreeType, mode: 'signin' | 'signup') => Promise<void>;
+		onLogin: (email: string, name: string, username: string, password: string, tree: TreeType, mode: 'signin' | 'signup') => Promise<void>;
 		onDemo: () => void;
 		onBack: () => void;
 	} = $props();
 
 	let mode = $state<'signin' | 'signup'>('signup');
+	let email = $state('');
 	let name = $state('');
 	let username = $state('');
 	let password = $state('');
@@ -28,12 +29,13 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		const cleanEmail = email.trim();
 		const cleanUsername = username.trim();
-		if (!cleanUsername || !password || (mode === 'signup' && !name.trim())) return;
+		if (!cleanEmail || !password || (mode === 'signup' && (!cleanUsername || !name.trim()))) return;
 		authError = '';
 		submitting = true;
 		try {
-			await onLogin(name.trim(), cleanUsername, password, tree, mode);
+			await onLogin(cleanEmail, name.trim(), cleanUsername, password, tree, mode);
 		} catch (error) {
 			authError = error instanceof Error ? error.message : 'Autentikasi gagal. Silakan coba lagi.';
 		} finally {
@@ -72,9 +74,15 @@
 					</div>
 				{/if}
 				<div>
-					<label for="auth-username" class="mb-1.5 block font-silk text-xs">Username</label>
-					<input id="auth-username" bind:value={username} required placeholder="cth: alfarizi" class="w-full border-[3px] border-ink bg-white px-3 py-2.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-moss" />
+					<label for="auth-email" class="mb-1.5 block font-silk text-xs">Email</label>
+					<input id="auth-email" type="email" bind:value={email} required placeholder="nama@gmail.com" autocomplete="email" class="w-full border-[3px] border-ink bg-white px-3 py-2.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-moss" />
 				</div>
+				{#if mode === 'signup'}
+					<div>
+						<label for="auth-username" class="mb-1.5 block font-silk text-xs">Username</label>
+						<input id="auth-username" bind:value={username} required placeholder="cth: alfarizi" autocomplete="username" class="w-full border-[3px] border-ink bg-white px-3 py-2.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-moss" />
+					</div>
+				{/if}
 				<div>
 					<label for="auth-password" class="mb-1.5 block font-silk text-xs">Password</label>
 					<input id="auth-password" type="password" bind:value={password} required minlength={mode === 'signup' ? 4 : undefined} placeholder={mode === 'signup' ? 'Min. 4 karakter' : '••••••••'} class="w-full border-[3px] border-ink bg-white px-3 py-2.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-moss" />

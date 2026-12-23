@@ -6,17 +6,74 @@
 		tasks,
 		onClose,
 		onReset,
-		onLogout
+		onLogout,
+		onUpdateProfile
 	}: {
 		user: UserState;
 		tasks: Task[];
 		onClose: () => void;
 		onReset: () => void;
 		onLogout: () => void;
+		onUpdateProfile: (profile: { displayName: string; username: string; avatarColor: string }) => Promise<void>;
 	} = $props();
 
 	let progress = $derived(getLevelProgress(user.totalXp));
 	let rank = $derived(getRankForLevel(progress.level));
+	function defaultAvatarColor(type: UserState['treeType']) {
+		if (type === 'sakura') return '#e899a8';
+		if (type === 'maple') return '#d97736';
+		if (type === 'beringin') return '#68a378';
+		return '#4a7c59';
+	}
+	let displayName = $state('');
+	let username = $state('');
+	let avatarColor = $state('#4a7c59');
+	let savingProfile = $state(false);
+	let profileError = $state('');
+	let profileSuccess = $state('');
+	$effect(() => {
+		displayName = user.name;
+		username = user.username;
+		avatarColor = user.avatarColor ?? defaultAvatarColor(user.treeType);
+	});
+	const avatarColors = [
+		{ name: 'Moss', value: '#4a7c59' },
+		{ name: 'Sakura', value: '#e899a8' },
+		{ name: 'Maple', value: '#d97736' },
+		{ name: 'Diamond', value: '#4adede' },
+		{ name: 'Gold', value: '#e6b422' },
+		{ name: 'Silver', value: '#c0c8d4' }
+	];
+
+	async function saveProfile(event: SubmitEvent) {
+		event.preventDefault();
+		const cleanDisplayName = displayName.trim();
+		const cleanUsername = username.trim().toLowerCase();
+		if (!cleanDisplayName) {
+			profileError = 'Nama lengkap tidak boleh kosong.';
+			profileSuccess = '';
+			return;
+		}
+		if (!cleanUsername || /\s/.test(cleanUsername) || !/^[a-z0-9._-]+$/.test(cleanUsername)) {
+			profileError = 'Username wajib diisi, huruf kecil, tanpa spasi, dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.';
+			profileSuccess = '';
+			return;
+		}
+
+		profileError = '';
+		profileSuccess = '';
+		savingProfile = true;
+		try {
+			await onUpdateProfile({ displayName: cleanDisplayName, username: cleanUsername, avatarColor });
+			displayName = cleanDisplayName;
+			username = cleanUsername;
+			profileSuccess = 'Perubahan profil berhasil disimpan.';
+		} catch (error) {
+			profileError = error instanceof Error ? error.message : 'Profil gagal diperbarui. Silakan coba lagi.';
+		} finally {
+			savingProfile = false;
+		}
+	}
 </script>
 
 <div class="fixed inset-0 z-[90] flex items-center justify-center bg-ink/80 p-4" role="presentation" onclick={(event) => event.target === event.currentTarget && onClose()}>
@@ -26,7 +83,7 @@
 			<button onclick={onClose} aria-label="Tutup profil" class="px-btn flex h-7 w-7 items-center justify-center bg-maple font-pixel text-[10px] text-ink">X</button>
 		</div>
 		<div class="mb-4 flex items-center gap-4 border-[3px] border-ink bg-white p-4">
-			<div class="flex h-16 w-16 shrink-0 items-center justify-center border-[3px] border-ink bg-slateNight">{@html renderPixelAvatarSVG(user.treeType === 'sakura' ? '#e899a8' : user.treeType === 'maple' ? '#d97736' : '#4a7c59')}</div>
+			<div class="flex h-16 w-16 shrink-0 items-center justify-center border-[3px] border-ink bg-slateNight">{@html renderPixelAvatarSVG(user.avatarColor ?? defaultAvatarColor(user.treeType))}</div>
 			<div class="min-w-0 flex-1">
 				<h3 class="truncate font-pixel text-sm text-ink">{user.name}</h3>
 				<p class="font-mono text-xs text-slateMid">@{user.username}</p>
@@ -38,6 +95,51 @@
 				</div>
 			</div>
 		</div>
+		<form onsubmit={saveProfile} class="mb-5 space-y-3 border-[3px] border-ink bg-parchmentDark p-3">
+			<h3 class="font-silk text-xs font-bold">Edit Profil</h3>
+			<div>
+				<label for="profile-display-name" class="mb-1 block font-silk text-[11px]">Nama Lengkap</label>
+				<input id="profile-display-name" bind:value={displayName} required maxlength="80" autocomplete="name" class="w-full border-[3px] border-ink bg-white px-2.5 py-2 font-mono text-xs text-ink focus:outline-none focus:ring-2 focus:ring-moss" />
+			</div>
+			<div>
+				<label for="profile-username" class="mb-1 block font-silk text-[11px]">Username</label>
+				<input
+					id="profile-username"
+					value={username}
+					oninput={(event) => (username = event.currentTarget.value.toLowerCase().replace(/\s/g, ''))}
+					required
+					maxlength="30"
+					autocomplete="username"
+					class="w-full border-[3px] border-ink bg-white px-2.5 py-2 font-mono text-xs text-ink focus:outline-none focus:ring-2 focus:ring-moss"
+				/>
+			</div>
+			<div>
+				<span class="mb-1.5 block font-silk text-[11px]">Warna Avatar</span>
+				<div class="flex flex-wrap items-center gap-2">
+					<div class="flex h-10 w-10 items-center justify-center border-[3px] border-ink bg-slateNight">{@html renderPixelAvatarSVG(avatarColor)}</div>
+					{#each avatarColors as color}
+						<button
+							type="button"
+							aria-label={`Pilih warna ${color.name}`}
+							aria-pressed={avatarColor === color.value}
+							title={color.name}
+							onclick={() => (avatarColor = color.value)}
+							class="h-8 w-8 cursor-pointer border-[3px] border-ink {avatarColor === color.value ? 'ring-2 ring-ink ring-offset-2' : ''}"
+							style:background-color={color.value}
+						></button>
+					{/each}
+				</div>
+			</div>
+			{#if profileError}
+				<p role="alert" class="border-2 border-mapleDark bg-maple/20 p-2 font-mono text-[11px] text-ink">{profileError}</p>
+			{/if}
+			{#if profileSuccess}
+				<p role="status" class="border-2 border-mossDark bg-moss/20 p-2 font-mono text-[11px] text-ink">{profileSuccess}</p>
+			{/if}
+			<button type="submit" disabled={savingProfile} class="px-btn w-full bg-moss px-3 py-2.5 font-silk text-xs font-bold text-parchment disabled:cursor-wait disabled:opacity-60">
+				{savingProfile ? 'MENYIMPAN...' : 'Simpan Perubahan'}
+			</button>
+		</form>
 		<div class="mb-4">
 			<div class="mb-1 flex justify-between font-mono text-xs">
 				<span class="flex items-center gap-1.5 font-bold"><img src="/Assets/icons/ui/ui_level.webp" alt="" class="pixel-art h-5 w-5 object-contain" />Progres Level</span>

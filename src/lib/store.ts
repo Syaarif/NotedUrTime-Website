@@ -64,6 +64,7 @@ export interface UserState {
 	totalXp: number;
 	treeType: TreeType;
 	streak: number;
+	avatarColor?: string;
 }
 
 export interface ForestTree {

@@ -136,7 +136,7 @@
 		return {
 			isLoggedIn: false,
 			authMode: 'none',
-			user: { name: 'Petualang', username: 'petualang', totalXp: 65, treeType: 'pine', streak: 3 },
+			user: { name: 'Petualang', username: 'petualang', totalXp: 65, treeType: 'pine', streak: 3, avatarColor: '#4a7c59' },
 			tasks: DEFAULT_TASKS.map((task) => ({ ...task })),
 			friends: DEFAULT_FRIENDS.map((friend) => ({
 				...friend,
@@ -385,7 +385,8 @@
 			username: profile.username,
 			totalXp: profile.total_xp,
 			treeType: currentTree.type,
-			streak: profile.streak
+			streak: profile.streak,
+			avatarColor: profile.avatar_color || treeAvatarColor(currentTree.type)
 		};
 		const tasks: Task[] = questRows.map((quest) => ({
 			id: quest.id,
@@ -507,26 +508,26 @@
 		window.scrollTo({ top: 0, behavior: 'instant' });
 	}
 
-	async function handleLogin(name: string, username: string, password: string, tree: TreeType, mode: 'signin' | 'signup') {
-		const cleanUsername = username.trim().toLowerCase();
-		if (!/^[a-z0-9._-]+$/.test(cleanUsername)) {
-			throw new Error('Username hanya boleh berisi huruf, angka, titik, garis bawah, dan tanda hubung.');
-		}
-		const email = `${cleanUsername}@notedurtime.local`;
+	async function handleLogin(email: string, name: string, username: string, password: string, tree: TreeType, mode: 'signin' | 'signup') {
+		const cleanEmail = email.trim();
 		let userId: string;
 
 		if (mode === 'signup') {
+			const cleanUsername = username.trim().toLowerCase();
+			if (!/^[a-z0-9._-]+$/.test(cleanUsername)) {
+				throw new Error('Username hanya boleh berisi huruf, angka, titik, garis bawah, dan tanda hubung.');
+			}
 			authBootstrapInProgress = true;
 			try {
 				const { data, error } = await supabase.auth.signUp({
-					email,
+					email: cleanEmail,
 					password,
 					options: { data: { username: cleanUsername, display_name: name.trim() } }
 				});
 				if (error) throw error;
 				if (!data.user) throw new Error('Supabase tidak mengembalikan akun pengguna.');
 				if (!data.session) {
-					throw new Error('Signup belum membuat sesi. Matikan konfirmasi email di Supabase Auth untuk email sintetis.');
+					throw new Error('Signup belum membuat sesi. Konfirmasi email mungkin diperlukan sebelum masuk.');
 				}
 				userId = data.user.id;
 				authUserId = userId;
@@ -570,7 +571,7 @@
 				authBootstrapInProgress = false;
 			}
 		} else {
-			const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+			const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
 			if (error) throw error;
 			if (!data.user) throw new Error('Supabase tidak mengembalikan akun pengguna.');
 			userId = data.user.id;
@@ -1023,6 +1024,41 @@
 		showToast(`${name} ditambahkan ke daftar teman!`);
 	}
 
+	async function updateProfile(profile: { displayName: string; username: string; avatarColor: string }) {
+		const displayName = profile.displayName.trim();
+		const username = profile.username.trim().toLowerCase();
+		if (!displayName) throw new Error('Nama lengkap tidak boleh kosong.');
+		if (!username || /\s/.test(username) || !/^[a-z0-9._-]+$/.test(username)) {
+			throw new Error('Username wajib diisi, huruf kecil, tanpa spasi, dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.');
+		}
+
+		if (appState.authMode === 'supabase') {
+			const userId = authUserId;
+			if (!userId) throw new Error('Sesi Supabase tidak ditemukan. Silakan masuk kembali.');
+			const { data, error } = await supabase
+				.from('profiles')
+				.update({ display_name: displayName, username, avatar_color: profile.avatarColor })
+				.eq('id', userId)
+				.select('id')
+				.maybeSingle();
+			if (error) {
+				if (error.code === '23505') throw new Error('Username tersebut sudah digunakan. Pilih username lain.');
+				throw error;
+			}
+			if (!data) throw new Error('Profil tidak ditemukan atau tidak memiliki izin untuk diubah.');
+		} else if (appState.authMode !== 'demo') {
+			throw new Error('Perubahan profil hanya tersedia setelah masuk atau memulai Demo.');
+		}
+
+		appState.user = {
+			...appState.user,
+			name: displayName,
+			username,
+			avatarColor: profile.avatarColor
+		};
+		saveState();
+	}
+
 	async function logout() {
 		if (authUserId) {
 			try {
@@ -1052,7 +1088,7 @@
 		appState = makeInitialState();
 		appState.isLoggedIn = true;
 		appState.authMode = 'demo';
-		appState.user = { name: 'Budi Santoso', username: 'budi_demo', totalXp: 65, treeType: 'pine', streak: 1 };
+		appState.user = { name: 'Budi Santoso', username: 'budi_demo', totalXp: 65, treeType: 'pine', streak: 1, avatarColor: '#4a7c59' };
 		saveState();
 		profileModalOpen = false;
 		showToast('Data demo di-reset ke awal.', 'bg-maple text-ink');
@@ -1283,6 +1319,7 @@
 				</div>
 			{:else}
 				<FriendList
+					user={appState.user}
 					friends={appState.friends}
 					activeFriendId={appState.activeFriendId}
 					{mobileChatOpen}
@@ -1303,7 +1340,7 @@
 			</div>
 		{/if}
 		{#if profileModalOpen}
-			<ProfileModal user={appState.user} tasks={appState.tasks} onClose={() => (profileModalOpen = false)} onReset={resetDemoData} onLogout={logout} />
+			<ProfileModal user={appState.user} tasks={appState.tasks} onClose={() => (profileModalOpen = false)} onReset={resetDemoData} onLogout={logout} onUpdateProfile={updateProfile} />
 		{/if}
 		{#if taskModalOpen}
 			<div class="fixed inset-0 z-[90] flex items-center justify-center bg-ink/80 p-4">
